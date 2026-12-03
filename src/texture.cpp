@@ -94,8 +94,6 @@ void build_block(Atlas& a) {
                 if (x < 16) { float e = (16 - x) * 1.6f; r -= e; g -= e; b -= e * 0.7f; }
                 if (y > kTile - 18) { float e = (y - (kTile - 18)) * 2.2f; r -= e; g -= e; b -= e * 0.8f; }
                 if (x > kTile - 18) { float e = (x - (kTile - 18)) * 2.2f; r -= e; g -= e; b -= e * 0.8f; }
-                // 细刻线，增强“石块”感
-                if (d > 20 && d < 23) { r -= 14; g -= 12; b -= 9; }
                 if (noise2(x, y, 33) > 0.99f) { r *= 0.9f; g *= 0.9f; b *= 0.9f; }
             }
             put(a, TEX_BLOCK, x, y, core::rgba(int(r), int(g), int(b)));
@@ -174,6 +172,16 @@ void build_rim(Atlas& a) {
         }
 }
 
+void build_block_bottom(Atlas& a) {
+    for (int y = 0; y < kTile; ++y)
+        for (int x = 0; x < kTile; ++x) {
+            float n = noise2(x / 2, y / 2, 34) * 0.18f + noise2(x, y, 35) * 0.08f;
+            float base = 96.0f + n * 26.0f;
+            put(a, TEX_BLOCK_BOTTOM, x, y,
+                core::rgba(int(base), int(base * 0.84f), int(base * 0.62f)));
+        }
+}
+
 void build_split(Atlas& a) {
     for (int y = 0; y < kTile; ++y)
         for (int x = 0; x < kTile; ++x) {
@@ -249,6 +257,7 @@ void Atlas::build() {
     build_rim(*this);
     build_split(*this);
     build_spawn(*this);
+    build_block_bottom(*this);
 }
 
 }  // namespace render

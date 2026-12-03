@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <cwchar>
+#include <unordered_map>
 
 #include <graphics.h>
 #ifdef min
@@ -18,21 +19,24 @@ namespace platform {
 namespace {
 
 int g_w = 0, g_h = 0;
-int g_font_size = -1;
-int g_font_weight = -1;
 bool g_hidden = false;
 bool g_prev_mouse_down = false;
+std::unordered_map<uint64_t, HFONT> g_fonts;
 
-void ensure_font(int size, int weight) {
-    if (size == g_font_size && weight == g_font_weight) return;
-    g_font_size = size;
-    g_font_weight = weight;
+HFONT font_for(int size, int weight) {
+    if (size < 1) size = 1;
+    const uint64_t key = (uint64_t(uint32_t(size)) << 16) | uint32_t(weight & 0xFFFF);
+    auto it = g_fonts.find(key);
+    if (it != g_fonts.end()) return it->second;
     LOGFONTW lf{};
-    lf.lfHeight = size;
+    lf.lfHeight = -size;
     lf.lfWeight = weight;
     lf.lfCharSet = DEFAULT_CHARSET;
+    lf.lfQuality = ANTIALIASED_QUALITY;
     std::wcscpy(lf.lfFaceName, L"Microsoft YaHei UI");
-    setfont(&lf);
+    HFONT f = CreateFontIndirectW(&lf);
+    g_fonts.emplace(key, f);
+    return f;
 }
 
 }  // namespace
@@ -81,6 +85,10 @@ void poll(Input& in) {
             case key_space: in.key[KeySpace] = true; break;
             case key_esc: in.key[KeyEsc] = true; break;
             case 0x0D: in.key[KeyEnter] = true; break;
+            case 'W': case 'w': in.key[KeyUp] = true; break;
+            case 'A': case 'a': in.key[KeyLeft] = true; break;
+            case 'S': case 's': in.key[KeyDown] = true; break;
+            case 'D': case 'd': in.key[KeyRight] = true; break;
             case 'R': case 'r': in.key[KeyR] = true; break;
             case 'N': case 'n': in.key[KeyN] = true; break;
             case 'M': case 'm': in.key[KeyM] = true; break;
@@ -114,16 +122,26 @@ void present() {
 void draw_text(float x, float y, float size, int weight, uint32_t color,
                const std::wstring& text) {
     if (text.empty()) return;
-    ensure_font(int(size + 0.5f), weight);
-    setbkmode(TRANSPARENT);
-    setcolor(EGERGB(int((color >> 16) & 255), int((color >> 8) & 255), int(color & 255)));
-    outtextxy(int(x + 0.5f), int(y + 0.5f), text.c_str());
+    HDC dc = getHDC();
+    if (!dc) return;
+    HFONT font = font_for(int(size + 0.5f), weight);
+    HFONT old = static_cast<HFONT>(SelectObject(dc, font));
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, RGB(int((color >> 16) & 255), int((color >> 8) & 255), int(color & 255)));
+    TextOutW(dc, int(x + 0.5f), int(y + 0.5f), text.c_str(), int(text.size()));
+    SelectObject(dc, old);
 }
 
 float text_width(float size, int weight, const std::wstring& text) {
     if (text.empty()) return 0.0f;
-    ensure_font(int(size + 0.5f), weight);
-    return float(textwidth(text.c_str()));
+    HDC dc = getHDC();
+    if (!dc) return 0.0f;
+    HFONT font = font_for(int(size + 0.5f), weight);
+    HFONT old = static_cast<HFONT>(SelectObject(dc, font));
+    SIZE sz{};
+    GetTextExtentPoint32W(dc, text.c_str(), int(text.size()), &sz);
+    SelectObject(dc, old);
+    return float(sz.cx);
 }
 
 float line_height(float size) { return std::floor(size * 1.32f); }

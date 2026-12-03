@@ -61,9 +61,12 @@ void SceneRenderer::render(core::Framebuffer& fb, const game::Level& lv, const g
     fb.clear_depth();
 
     const int span = std::max(lv.w, lv.h);
-    core::Vec3 target{lv.w * 0.5f, lv.h * 0.5f, 0.45f};
-    float dist = 1.95f * float(span) + 3.4f;
-    cam_.look(target, core::Vec3{1.0f, 1.0f, 1.12f}, dist, fb.h);
+    core::Vec3 target{lv.w * 0.5f, lv.h * 0.5f, 0.55f};
+    // 近正面视角：世界 +Y 投影到屏幕“上偏左约 15°”，+X 投影到右侧。
+    // 相机放在 -Y、略微 -X 一侧，和原版 Bloxorz 的观察方向一致。
+    float base_dist = 1.08f * float(span) + 2.6f;
+    // 远距离 + 窄视场 ≈ 原版的近似正交投影：透视收敛更弱，网格方向更稳定。
+    cam_.look(target, core::Vec3{-0.16f, -0.987f, 0.78f}, base_dist * 8.0f, fb.h, 4.8f);
     r_.begin(fb, atlas_, cam_);
 
     draw_floor(lv, g);
@@ -111,22 +114,22 @@ void SceneRenderer::draw_floor(const game::Level& lv, const game::Game& g) {
 
             if (l) {
                 core::Vec3 q[4] = {{fx, fy, 0}, {fx, fy + 1, 0}, {fx, fy + 1, bottom}, {fx, fy, bottom}};
-                quad_uv(r_, q, tex, shade * 0.62f);
+                quad_uv(r_, q, tex, shade * 0.66f);
             }
             if (rr) {
                 core::Vec3 q[4] = {{fx + 1, fy, 0}, {fx + 1, fy + 1, 0},
                                    {fx + 1, fy + 1, bottom}, {fx + 1, fy, bottom}};
-                quad_uv(r_, q, tex, shade * 0.58f);
+                quad_uv(r_, q, tex, shade * 0.54f);
             }
             if (b) {
                 core::Vec3 q[4] = {{fx, fy, 0}, {fx + 1, fy, 0},
                                    {fx + 1, fy, bottom}, {fx, fy, bottom}};
-                quad_uv(r_, q, tex, shade * 0.54f);
+                quad_uv(r_, q, tex, shade * 0.62f);
             }
             if (t) {
                 core::Vec3 q[4] = {{fx, fy + 1, 0}, {fx + 1, fy + 1, 0},
                                    {fx + 1, fy + 1, bottom}, {fx, fy + 1, bottom}};
-                quad_uv(r_, q, tex, shade * 0.57f);
+                quad_uv(r_, q, tex, shade * 0.52f);
             }
         }
     }
@@ -264,10 +267,12 @@ void SceneRenderer::draw_block(const game::Game& g, const game::Block& b, bool u
     };
 
     add({x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}, TEX_BLOCK, 1.08f * tint);
-    add({x1, y0, 0}, {x1, y1, 0}, {x1, y1, z1}, {x1, y0, z1}, TEX_BLOCK, 0.93f * tint);
-    add({x0, y0, 0}, {x0, y1, 0}, {x0, y1, z1}, {x0, y0, z1}, TEX_BLOCK, 0.79f * tint);
-    add({x0, y1, 0}, {x1, y1, 0}, {x1, y1, z1}, {x0, y1, z1}, TEX_BLOCK, 0.99f * tint);
-    add({x0, y0, 0}, {x1, y0, 0}, {x1, y0, z1}, {x0, y0, z1}, TEX_BLOCK, 0.73f * tint);
+    add({x1, y0, 0}, {x1, y1, 0}, {x1, y1, z1}, {x1, y0, z1}, TEX_BLOCK, 0.80f * tint);
+    add({x0, y0, 0}, {x0, y1, 0}, {x0, y1, z1}, {x0, y0, z1}, TEX_BLOCK, 0.94f * tint);
+    add({x0, y1, 0}, {x1, y1, 0}, {x1, y1, z1}, {x0, y1, z1}, TEX_BLOCK, 0.74f * tint);
+    add({x0, y0, 0}, {x1, y0, 0}, {x1, y0, z1}, {x0, y0, z1}, TEX_BLOCK, 0.99f * tint);
+    // 底面：翻滚时会露出来，补上才不会看到方块内部。
+    add({x0, y0, 0}, {x1, y0, 0}, {x1, y1, 0}, {x0, y1, 0}, TEX_BLOCK_BOTTOM, 0.95f * tint);
 
     if (active_marker) {
         const float rz = z1 + 0.014f;

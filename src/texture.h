@@ -22,7 +22,8 @@ enum TexId {
     TEX_RIM = 10,
     TEX_SPLIT = 11,
     TEX_SPAWN = 12,
-    TEX_COUNT = 13
+    TEX_BLOCK_BOTTOM = 13,
+    TEX_COUNT = 14
 };
 
 constexpr int kTile = 128;

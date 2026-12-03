@@ -145,7 +145,7 @@ void App::apply(const Action& a) {
 core::Rect App::card_rect(int index) const {
     const int cols = levels_.size() > 6 ? 4 : 3;
     const float cw = cols == 4 ? 280.0f : 300.0f;
-    const float ch = 150.0f, gap = 20.0f;
+    const float ch = 200.0f, gap = 22.0f;
     float total = cols * cw + (cols - 1) * gap;
     float x0 = (float(w_) - total) * 0.5f;
     int col = index % cols, row = index / cols;
@@ -155,7 +155,7 @@ core::Rect App::card_rect(int index) const {
 float App::card_top() const {
     const int cols = levels_.size() > 6 ? 4 : 3;
     int rows = (int(levels_.size()) + cols - 1) / cols;
-    float total = rows * 150.0f + (rows - 1) * 20.0f;
+    float total = rows * 200.0f + (rows - 1) * 22.0f;
     return 214.0f + std::max(0.0f, (h_ - 300.0f - total) * 0.18f);
 }
 
@@ -173,13 +173,13 @@ void App::render_levels() {
     const auto& th = ui_.theme;
     float x0 = card_rect(0).x;
 
-    ui::label(ui_, L"3D 推箱子", x0, 44, 46, th.text, kBold);
-    ui_r_.fill_round_rect({x0, 116, 64, 4}, 2, th.accent, 1.0f);
-    ui::label(ui_, L"选择关卡 · 方向键滚动，让方块竖着落进洞里", x0, 132, 15, th.muted, kNormal);
+    ui::label(ui_, L"3D 推箱子", x0, 40, 48, th.text, kBold);
+    ui_r_.fill_round_rect({x0, 112, 72, 5}, 2.5f, th.accent, 1.0f);
+    ui::label(ui_, L"选择关卡 · 方向键滚动，让方块竖着落进洞里", x0, 130, 26, th.muted, kNormal);
 
     char buf[128];
     std::snprintf(buf, sizeof(buf), "LEVELS %d", int(levels_.size()));
-    ui::label(ui_, platform::to_wide(buf), float(w_) - 200, 60, 13, th.muted, kSemi);
+    ui::label(ui_, platform::to_wide(buf), float(w_) - 250, 58, 20, th.muted, kSemi);
 
     for (int i = 0; i < int(levels_.size()); ++i) {
         core::Rect r = card_rect(i);
@@ -187,11 +187,11 @@ void App::render_levels() {
         ui::card(ui_, r, 16, hover);
         if (hover) ui_r_.stroke_round_rect(r, 16, 1.5f, th.accent, 0.85f);
 
-        ui::label(ui_, two_digits(i + 1), r.x + 20, r.y + 12, 36, th.accent, kBold);
-        ui::label(ui_, names_[size_t(i)], r.x + 20, r.y + 58, 20, th.text, kSemi);
-        ui::label(ui_, ellipsize(hints_[size_t(i)], 13, kNormal, r.w - 40), r.x + 20, r.y + 92,
-                  13, th.muted, kNormal);
-        ui::label(ui_, hover ? L"开始 →" : L"点击进入", r.x + 20, r.y + 118, 13,
+        ui::label(ui_, two_digits(i + 1), r.x + 20, r.y + 4, 52, th.accent, kBold);
+        ui::label(ui_, names_[size_t(i)], r.x + 20, r.y + 76, 34, th.text, kSemi);
+        ui::label(ui_, ellipsize(hints_[size_t(i)], 22, kNormal, r.w - 40), r.x + 20, r.y + 124,
+                  22, th.muted, kNormal);
+        ui::label(ui_, hover ? L"开始 →" : L"点击进入", r.x + 20, r.y + 162, 22,
                   hover ? th.accent : th.muted, kSemi);
 
         if (ui::hit_test(ui_, r).clicked) {
@@ -202,11 +202,11 @@ void App::render_levels() {
     }
 
     if (!error_.empty())
-        ui::label(ui_, ellipsize(platform::to_wide(error_), 13, kNormal, float(w_) - 120), 60,
-                  float(h_) - 74, 13, 0xFFFF8080, kNormal);
+        ui::label(ui_, ellipsize(platform::to_wide(error_), 22, kNormal, float(w_) - 120), 60,
+                  float(h_) - 96, 22, 0xFFFF8080, kNormal);
 
-    ui::label(ui_, L"EGE 25.11 · 软件 3D 渲染 · 关卡文件位于 levels/*.txt", 60, float(h_) - 40,
-              13, th.muted, kNormal);
+    ui::label(ui_, L"EGE 25.11 · 软件 3D 渲染 · 关卡文件位于 levels/*.txt", 60, float(h_) - 44,
+              22, th.muted, kNormal);
 }
 
 void App::render_play() {
@@ -216,16 +216,16 @@ void App::render_play() {
     scene_.render(fb_, lv, game_);
 
     // 顶部信息栏
-    ui_r_.fill_rect({0, 0, float(w_), 84}, core::rgba(7, 10, 17), 0.55f);
-    ui_r_.fill_rect({0, 84, float(w_), 1}, core::rgba(255, 255, 255), 0.05f);
-    ui::label(ui_, L"第 " + two_digits(current_ + 1) + L" 关", 30, 14, 13, th.muted, kSemi);
-    ui::label(ui_, names_[size_t(current_)], 30, 34, 24, th.text, kSemi);
+    ui_r_.fill_rect({0, 0, float(w_), 112}, core::rgba(7, 10, 17), 0.55f);
+    ui_r_.fill_rect({0, 112, float(w_), 1}, core::rgba(255, 255, 255), 0.05f);
+    ui::label(ui_, L"第 " + two_digits(current_ + 1) + L" 关", 30, 8, 28, th.muted, kSemi);
+    ui::label(ui_, names_[size_t(current_)], 30, 36, 44, th.text, kSemi);
 
     std::wstring moves = L"步数 " + std::to_wstring(game_.moves);
-    ui::label(ui_, moves, float(w_) - 420, 36, 15, th.muted, kNormal);
+    ui::label(ui_, moves, float(w_) - 540, 44, 28, th.muted, kNormal);
 
-    core::Rect restart{float(w_) - 250, 24, 96, 36};
-    core::Rect levels{float(w_) - 142, 24, 96, 36};
+    core::Rect restart{float(w_) - 330, 30, 140, 54};
+    core::Rect levels{float(w_) - 180, 30, 140, 54};
     bool interactive = !paused_ && game_.phase != game::Phase::Complete;
     ui::Hit h;
     ui::button(ui_, restart, L"重玩 R", false, &h);
@@ -240,32 +240,32 @@ void App::render_play() {
     }
 
     // 底部提示
-    ui_r_.fill_rect({0, float(h_ - 48), float(w_), 48}, core::rgba(7, 10, 17), 0.5f);
-    ui::label(ui_, ellipsize(hints_[size_t(current_)], 14, kNormal, float(w_) - 620), 30,
-              float(h_) - 33, 14, th.muted, kNormal);
-    ui::label(ui_, L"方向键 / WASD 滚动 · 空格 切换分身 · R 重玩 · Esc 暂停", float(w_) - 620,
-              float(h_) - 33, 13, th.muted, kNormal);
+    ui_r_.fill_rect({0, float(h_ - 70), float(w_), 70}, core::rgba(7, 10, 17), 0.5f);
+    ui::label(ui_, ellipsize(hints_[size_t(current_)], 26, kNormal, float(w_) - 800), 30,
+              float(h_) - 51, 26, th.muted, kNormal);
+    ui::label(ui_, L"方向键 / WASD 滚动 · 空格 切换分身 · R 重玩 · Esc 暂停", float(w_) - 730,
+              float(h_) - 48, 22, th.muted, kNormal);
 
     if (game_.death_msg > 0.0f) {
         float a = core::clampf(game_.death_msg, 0.0f, 1.0f);
         uint32_t c = core::mix(core::rgba(24, 30, 44), core::rgba(255, 130, 110), a);
         std::wstring msg = L"掉进虚空了…";
-        float tw = platform::text_width(28, kSemi, msg);
-        platform::draw_text((w_ - tw) * 0.5f, h_ * 0.40f, 28, kSemi, c, msg);
+        float tw = platform::text_width(46, kSemi, msg);
+        platform::draw_text((w_ - tw) * 0.5f, h_ * 0.36f, 46, kSemi, c, msg);
     }
 
     if (game_.phase == game::Phase::Complete) {
         ui::dim(ui_, 0.66f);
-        core::Rect card{float(w_ / 2 - 260), float(h_ / 2 - 150), 520, 300};
+        core::Rect card{float(w_ / 2 - 310), float(h_ / 2 - 190), 620, 380};
         ui::card(ui_, card, 20, false);
-        ui::label(ui_, L"过关", card.x + 40, card.y + 34, 40, th.success, kBold);
+        ui::label(ui_, L"过关", card.x + 40, card.y + 28, 58, th.success, kBold);
         std::wstring sub = L"第 " + two_digits(current_ + 1) + L" 关 · 步数 " +
                            std::to_wstring(game_.moves);
-        ui::label(ui_, sub, card.x + 42, card.y + 92, 16, th.muted, kNormal);
+        ui::label(ui_, sub, card.x + 44, card.y + 116, 28, th.muted, kNormal);
 
-        core::Rect b1{card.x + 40, card.y + 190, 180, 46};
-        core::Rect b2{card.x + 236, card.y + 190, 110, 46};
-        core::Rect b3{card.x + 358, card.y + 190, 110, 46};
+        core::Rect b1{card.x + 40, card.y + 260, 210, 58};
+        core::Rect b2{card.x + 266, card.y + 260, 140, 58};
+        core::Rect b3{card.x + 422, card.y + 260, 140, 58};
         bool next_exists = current_ + 1 < int(levels_.size());
         ui::button(ui_, b1, next_exists ? L"下一关" : L"再玩一次", true, &h);
         if (h.clicked) {
@@ -284,12 +284,12 @@ void App::render_play() {
         }
     } else if (paused_) {
         ui::dim(ui_, 0.62f);
-        core::Rect card{float(w_ / 2 - 210), float(h_ / 2 - 150), 420, 300};
+        core::Rect card{float(w_ / 2 - 240), float(h_ / 2 - 180), 480, 360};
         ui::card(ui_, card, 20, false);
-        ui::label(ui_, L"暂停", card.x + 34, card.y + 26, 30, th.text, kSemi);
-        core::Rect b1{card.x + 100, card.y + 84, 220, 44};
-        core::Rect b2{card.x + 100, card.y + 140, 220, 44};
-        core::Rect b3{card.x + 100, card.y + 196, 220, 44};
+        ui::label(ui_, L"暂停", card.x + 36, card.y + 22, 44, th.text, kSemi);
+        core::Rect b1{card.x + 115, card.y + 96, 250, 54};
+        core::Rect b2{card.x + 115, card.y + 166, 250, 54};
+        core::Rect b3{card.x + 115, card.y + 236, 250, 54};
         ui::button(ui_, b1, L"继续", true, &h);
         if (h.clicked) {
             action_ = Action{};

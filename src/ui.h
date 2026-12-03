@@ -40,7 +40,7 @@ Hit hit_test(const Context& c, const core::Rect& r);
 
 void card(Context& c, const core::Rect& r, float radius = 14.0f, bool hovered = false);
 void button(Context& c, const core::Rect& r, const std::wstring& label, bool primary,
-            Hit* hit = nullptr, float font_size = 15.0f);
+            Hit* hit = nullptr, float font_size = 22.0f);
 void label(Context& c, const std::wstring& text, float x, float y, float size, uint32_t color,
            int weight = 400);
 void label_center(Context& c, const std::wstring& text, const core::Rect& r, float size,
