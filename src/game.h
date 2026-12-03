@@ -1,0 +1,53 @@
+// 表现层状态机：把纯规则 step() 包装成滚动/掉落/入洞动画与桥/按钮过渡。
+#pragma once
+
+#include "sim.h"
+
+#include <vector>
+
+namespace game {
+
+enum class Phase { Idle, Rolling, Falling, Winning, Complete };
+
+struct Game {
+    const Level* level = nullptr;
+    SimState sim;
+    Phase phase = Phase::Idle;
+    float phase_t = 0.0f;
+    float time = 0.0f;
+
+    float roll_dur = 0.26f;
+    Dir roll_dir = Dir::PlusX;
+    core::Vec3 roll_pivot;
+    core::Vec3 roll_axis;
+    Block roll_block;          // 本次翻滚前的实体（大方块或某个小方块）
+    bool rolling_small = false;
+    int roll_small = 0;
+
+    float fall_z = 0.0f;
+    float fall_vel = 0.0f;
+    int deaths = 0;
+    int moves = 0;
+    float death_msg = 0.0f;
+
+    std::vector<float> bridge_anim;
+    std::vector<float> button_press;
+
+    void set_level(const Level* lv);
+    void reset();
+
+    bool move(Dir d);          // 仅在 Idle 接受
+    bool can_move() const { return phase == Phase::Idle; }
+    void switch_piece();       // 分身时切换操控的小方块
+    void update(float dt);
+
+    float roll_angle() const;
+    float win_sink() const;
+    bool button_visual(int index) const;
+    bool bridge_visual_active(int index) const { return sim.bridge_active[index] != 0; }
+
+private:
+    void finish_roll();
+};
+
+}  // namespace game

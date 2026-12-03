@@ -1,0 +1,232 @@
+#include "sim.h"
+
+#include <cmath>
+
+namespace game {
+
+RollGeom roll_geometry(const Block& b, Dir d) {
+    RollGeom g;
+    g.dir = dir_vec(d);
+    switch (d) {
+        case Dir::PlusX:
+            g.pivot = {float(b.x + b.dx), float(b.y) + b.dy * 0.5f, 0};
+            break;
+        case Dir::MinusX:
+            g.pivot = {float(b.x), float(b.y) + b.dy * 0.5f, 0};
+            break;
+        case Dir::PlusY:
+            g.pivot = {float(b.x) + b.dx * 0.5f, float(b.y + b.dy), 0};
+            break;
+        default:
+            g.pivot = {float(b.x) + b.dx * 0.5f, float(b.y), 0};
+            break;
+    }
+    return g;
+}
+
+Block rolled_block(const Block& b, Dir d) {
+    RollGeom g = roll_geometry(b, d);
+    const float minx0 = float(b.x), maxx0 = float(b.x + b.dx);
+    const float miny0 = float(b.y), maxy0 = float(b.y + b.dy);
+    const float minz0 = 0.0f, maxz0 = float(b.dz);
+
+    float minx = 1e9f, maxx = -1e9f, miny = 1e9f, maxy = -1e9f, minz = 1e9f, maxz = -1e9f;
+    for (int ix = 0; ix <= 1; ++ix)
+        for (int iy = 0; iy <= 1; ++iy)
+            for (int iz = 0; iz <= 1; ++iz) {
+                core::Vec3 p{ix ? maxx0 : minx0, iy ? maxy0 : miny0, iz ? maxz0 : minz0};
+                core::Vec3 r = p - g.pivot;
+                float along = r.x * g.dir.x + r.y * g.dir.y;
+                core::Vec3 perp = r - g.dir * along;
+                perp.z = 0;
+                // 90°：along' = z, z' = -along
+                core::Vec3 q = g.pivot + g.dir * r.z + perp + core::Vec3{0, 0, -along};
+                minx = std::min(minx, q.x); maxx = std::max(maxx, q.x);
+                miny = std::min(miny, q.y); maxy = std::max(maxy, q.y);
+                minz = std::min(minz, q.z); maxz = std::max(maxz, q.z);
+            }
+
+    Block out;
+    out.x = int(std::lround(minx));
+    out.y = int(std::lround(miny));
+    out.dx = int(std::lround(maxx - minx));
+    out.dy = int(std::lround(maxy - miny));
+    out.dz = int(std::lround(maxz - minz));
+    return out;
+}
+
+SimState initial_state(const Level& lv) {
+    SimState st;
+    st.block = {lv.start.x, lv.start.y, lv.start.dx, lv.start.dy, lv.start.dz};
+    st.bridge_active.assign(lv.bridges.size(), 0);
+    for (size_t i = 0; i < lv.bridges.size(); ++i)
+        st.bridge_active[i] = lv.bridges[i].initially_active ? 1 : 0;
+    st.bridge_locked.assign(lv.bridges.size(), 0);
+    st.wood_broken.assign(size_t(lv.w) * size_t(lv.h), 0);
+    return st;
+}
+
+bool solid(const Level& lv, const SimState& st, int x, int y) {
+    if (!lv.inside(x, y)) return false;
+    Cell c = lv.at(x, y);
+    if (c != Cell::Void) return true;  // 石/木/洞都提供支撑（竖着站洞上会先判胜）
+    int bi = lv.bridge_at_cell(x, y);
+    return bi >= 0 && bi < int(st.bridge_active.size()) && st.bridge_active[bi] != 0;
+}
+
+namespace {
+
+core::Vec2i delta(Dir d) {
+    switch (d) {
+        case Dir::PlusX: return {1, 0};
+        case Dir::MinusX: return {-1, 0};
+        case Dir::PlusY: return {0, 1};
+        default: return {0, -1};
+    }
+}
+
+void press_button(const Level& lv, SimState& st, size_t i) {
+    const ButtonDef& b = lv.buttons[i];
+    for (int bi : b.bridges) {
+        if (bi < 0 || bi >= int(st.bridge_active.size())) continue;
+        if (st.bridge_locked[bi]) continue;
+        switch (lv.bridges[size_t(bi)].lock) {
+            case BridgeLock::Open:
+                st.bridge_active[bi] = 1;
+                st.bridge_locked[bi] = 1;
+                break;
+            case BridgeLock::Closed:
+                st.bridge_active[bi] = 0;
+                st.bridge_locked[bi] = 1;
+                break;
+            default:
+                st.bridge_active[bi] ^= 1;
+                break;
+        }
+    }
+}
+
+}  // namespace
+
+StepResult step(const Level& lv, SimState& st, Dir d) {
+    StepResult res;
+
+    if (st.form == Form::Split) {
+        Small& cur = st.small[st.active];
+        Small& other = st.small[1 - st.active];
+        core::Vec2i dv = delta(d);
+        int nx = cur.x + dv.x, ny = cur.y + dv.y;
+        res.from = {cur.x, cur.y, 1, 1, 1};
+        res.to = {nx, ny, 1, 1, 1};
+
+        if (nx == other.x && ny == other.y) return res;  // 被另一块挡住
+        cur = {nx, ny};
+
+        if (!solid(lv, st, nx, ny)) {
+            st.alive = false;
+            res.kind = StepKind::Fall;
+            return res;
+        }
+
+        // 小方块只能触发圆形按钮
+        for (size_t i = 0; i < lv.buttons.size(); ++i) {
+            const ButtonDef& b = lv.buttons[i];
+            if (!b.hard && b.x == nx && b.y == ny) press_button(lv, st, i);
+        }
+
+        // 相邻即合并成 1x1x2（朝向由两块的位置决定）
+        int dx = nx - other.x, dy = ny - other.y;
+        if ((dx == 0 && (dy == 1 || dy == -1)) || (dy == 0 && (dx == 1 || dx == -1))) {
+            if (dx != 0) {
+                st.block = {std::min(nx, other.x), ny, 2, 1, 1};
+            } else {
+                st.block = {nx, std::min(ny, other.y), 1, 2, 1};
+            }
+            st.form = Form::Big;
+            st.active = 0;
+            res.merge = true;
+        }
+        return res;
+    }
+
+    Block to = rolled_block(st.block, d);
+    res.from = st.block;
+    res.to = to;
+    st.block = to;
+
+    if (to.standing() && lv.at(to.x, to.y) == Cell::Goal) {
+        st.won = true;
+        res.kind = StepKind::Win;
+        return res;
+    }
+
+    bool fall = false;
+    for (int i = 0; i < to.dx; ++i)
+        for (int j = 0; j < to.dy; ++j)
+            if (!solid(lv, st, to.x + i, to.y + j)) fall = true;
+    if (fall) {
+        st.alive = false;
+        res.kind = StepKind::Fall;
+        return res;
+    }
+
+    if (to.standing()) {
+        Cell under = lv.at(to.x, to.y);
+        if (under == Cell::Wood) {
+            st.wood_broken[size_t(to.y) * size_t(lv.w) + size_t(to.x)] = 1;
+            st.alive = false;
+            res.kind = StepKind::Fall;
+            res.broke_wood = true;
+            return res;
+        }
+    }
+
+    for (size_t i = 0; i < lv.buttons.size(); ++i) {
+        const ButtonDef& b = lv.buttons[i];
+        bool occupied = b.hard ? (to.standing() && to.x == b.x && to.y == b.y)
+                               : to.contains(b.x, b.y);
+        if (occupied) press_button(lv, st, i);
+    }
+
+    // 分裂开关：大方块竖着站上去时，两个小方块分别被传送到 A / B 两个目的地
+    for (const SplitDef& s : lv.splits) {
+        if (to.standing() && to.x == s.x && to.y == s.y) {
+            st.form = Form::Split;
+            st.small[0] = {s.ax, s.ay};  // A：默认灵魂
+            st.small[1] = {s.bx, s.by};  // B
+            st.active = 0;
+            res.split = true;
+            break;
+        }
+    }
+    return res;
+}
+
+uint64_t state_key(const Level& lv, const SimState& st) {
+    uint64_t k = uint64_t(st.form);
+    int shift = 1;
+    if (st.form == Form::Big) {
+        k |= uint64_t(st.block.x & 63) << 1;
+        k |= uint64_t(st.block.y & 63) << 7;
+        k |= uint64_t((st.block.dx - 1) & 1) << 13;
+        k |= uint64_t((st.block.dy - 1) & 1) << 14;
+        k |= uint64_t((st.block.dz - 1) & 1) << 15;
+        shift = 16;
+    } else {
+        k |= uint64_t(st.small[0].x & 63) << 1;
+        k |= uint64_t(st.small[0].y & 63) << 7;
+        k |= uint64_t(st.small[1].x & 63) << 13;
+        k |= uint64_t(st.small[1].y & 63) << 19;
+        k |= uint64_t(st.active & 1) << 25;
+        shift = 26;
+    }
+    for (size_t i = 0; i < st.bridge_active.size() && i < 10; ++i, ++shift)
+        if (st.bridge_active[i]) k |= uint64_t(1) << shift;
+    for (size_t i = 0; i < st.bridge_locked.size() && i < 10; ++i, ++shift)
+        if (st.bridge_locked[i]) k |= uint64_t(1) << shift;
+    (void)lv;
+    return k;
+}
+
+}  // namespace game
+

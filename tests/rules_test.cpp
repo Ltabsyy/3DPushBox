@@ -1,0 +1,351 @@
+#include "game.h"
+#include "level.h"
+#include "sim.h"
+#include "solver.h"
+
+#include <cstdio>
+#include <fstream>
+#include <string>
+#include <vector>
+
+namespace {
+
+int g_fail = 0;
+
+#define CHECK(cond)                                                       \
+    do {                                                                  \
+        if (!(cond)) {                                                    \
+            std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);   \
+            ++g_fail;                                                     \
+        }                                                                 \
+    } while (0)
+
+game::Level flat(int w, int h) {
+    game::Level lv;
+    lv.w = w;
+    lv.h = h;
+    lv.cells.assign(size_t(w) * size_t(h), game::Cell::Stone);
+    lv.has_start = true;
+    lv.start = {1, 1, 1, 1, 2};
+    lv.name = "synthetic";
+    return lv;
+}
+
+int add_bridge(game::Level& lv, std::vector<core::Vec2i> cells, bool active = false,
+               game::BridgeLock lock = game::BridgeLock::None,
+               const std::string& name = "B") {
+    game::BridgeDef b;
+    b.name = name;
+    b.cells = std::move(cells);
+    b.initially_active = active;
+    b.lock = lock;
+    lv.bridges.push_back(std::move(b));
+    if (lv.bridge_at.empty()) lv.bridge_at.assign(size_t(lv.w) * size_t(lv.h), -1);
+    for (auto c : lv.bridges.back().cells)
+        lv.bridge_at[size_t(c.y) * size_t(lv.w) + size_t(c.x)] = int(lv.bridges.size()) - 1;
+    return int(lv.bridges.size()) - 1;
+}
+
+void test_geometry() {
+    game::Block b{1, 1, 1, 1, 2};
+    game::Block r = game::rolled_block(b, game::Dir::PlusX);
+    CHECK(r.x == 2 && r.y == 1 && r.dx == 2 && r.dy == 1 && r.dz == 1);
+
+    r = game::rolled_block(b, game::Dir::MinusX);
+    CHECK(r.x == -1 && r.dx == 2 && r.dy == 1 && r.dz == 1);
+
+    r = game::rolled_block(b, game::Dir::PlusY);
+    CHECK(r.y == 2 && r.dx == 1 && r.dy == 2 && r.dz == 1);
+
+    game::Block lying{2, 1, 2, 1, 1};
+    r = game::rolled_block(lying, game::Dir::PlusX);
+    CHECK(r.x == 4 && r.dx == 1 && r.dy == 1 && r.dz == 2);
+
+    // 躺着沿短轴滚：保持 2x1x1，只平移一格
+    r = game::rolled_block(lying, game::Dir::PlusY);
+    CHECK(r.x == 2 && r.y == 2 && r.dx == 2 && r.dy == 1 && r.dz == 1);
+}
+
+void test_fall_and_wood() {
+    game::Level lv = flat(7, 5);
+    lv.cells[size_t(1) * 7 + 4] = game::Cell::Wood;  // (4,1)
+    game::SimState st = game::initial_state(lv);
+    st.block = {1, 1, 1, 1, 2};
+
+    game::StepResult r = game::step(lv, st, game::Dir::PlusX);
+    CHECK(r.kind == game::StepKind::Ok);
+    r = game::step(lv, st, game::Dir::PlusX);
+    CHECK(r.kind == game::StepKind::Fall);
+    CHECK(r.broke_wood);
+    CHECK(!st.alive);
+
+    // 掉出平台
+    game::Level small = flat(5, 5);
+    game::SimState s2 = game::initial_state(small);
+    s2.block = {1, 1, 1, 1, 2};
+    game::StepResult f = game::step(small, s2, game::Dir::MinusX);
+    CHECK(f.kind == game::StepKind::Fall);
+    CHECK(!s2.alive);
+}
+
+void test_buttons() {
+    // 圆形按钮：躺着压过去也能触发
+    game::Level lv = flat(7, 3);
+    int b0 = add_bridge(lv, {{5, 1}});
+    lv.buttons.push_back({2, 1, false, {b0}});
+    game::SimState st = game::initial_state(lv);
+    st.block = {1, 1, 1, 1, 2};
+    game::StepResult r = game::step(lv, st, game::Dir::PlusX);
+    CHECK(r.kind == game::StepKind::Ok);
+    CHECK(st.bridge_active[0] == 1);
+
+    // X 按钮：躺着压过去不触发，立在上面才触发
+    game::Level lx = flat(7, 3);
+    int bx = add_bridge(lx, {{5, 1}});
+    lx.buttons.push_back({2, 1, true, {bx}});
+    game::SimState sx = game::initial_state(lx);
+    sx.block = {1, 1, 1, 1, 2};
+    game::step(lx, sx, game::Dir::PlusX);  // 躺在 (2,1),(3,1)
+    CHECK(sx.bridge_active[0] == 0);
+
+    sx.block = {0, 1, 2, 1, 1};  // 躺在 (0,1),(1,1)
+    game::step(lx, sx, game::Dir::PlusX);  // 立到 (2,1)
+    CHECK(sx.bridge_active[0] == 1);
+
+    // 锁死展开：触发后永久保持，再踩也不会收回去
+    game::Level ls = flat(9, 3);
+    int bs = add_bridge(ls, {{6, 1}}, false, game::BridgeLock::Open);
+    ls.buttons.push_back({2, 1, true, {bs}});
+    game::SimState ss = game::initial_state(ls);
+    ss.block = {0, 1, 2, 1, 1};
+    game::step(ls, ss, game::Dir::PlusX);
+    CHECK(ss.bridge_active[0] == 1);
+    CHECK(ss.bridge_locked[0] == 1);
+    ss.block = {0, 1, 2, 1, 1};
+    game::step(ls, ss, game::Dir::PlusX);
+    CHECK(ss.bridge_active[0] == 1);
+
+    // 一个按钮控制多座桥，每座桥的锁定方式可以不同：
+    // A：默认收起，锁死展开；B：默认展开，锁死收回。
+    game::Level lm = flat(11, 3);
+    int ba = add_bridge(lm, {{8, 1}}, false, game::BridgeLock::Open, "A");
+    int bb = add_bridge(lm, {{9, 1}}, true, game::BridgeLock::Closed, "B");
+    lm.buttons.push_back({2, 1, false, {ba, bb}});
+    game::SimState sm = game::initial_state(lm);
+    CHECK(sm.bridge_active[ba] == 0);
+    CHECK(sm.bridge_active[bb] == 1);
+    sm.block = {0, 1, 2, 1, 1};
+    game::step(lm, sm, game::Dir::PlusX);  // 立到 (2,1) 按钮
+    CHECK(sm.bridge_active[ba] == 1);
+    CHECK(sm.bridge_active[bb] == 0);
+    CHECK(sm.bridge_locked[ba] == 1);
+    CHECK(sm.bridge_locked[bb] == 1);
+}
+
+void test_goal() {
+    game::Level lv = flat(7, 3);
+    lv.cells[size_t(1) * 7 + 4] = game::Cell::Goal;
+    game::SimState st = game::initial_state(lv);
+    st.block = {2, 1, 2, 1, 1};  // 躺在 (2,1),(3,1)
+    game::StepResult r = game::step(lv, st, game::Dir::PlusX);
+    CHECK(r.kind == game::StepKind::Win);
+    CHECK(st.won);
+
+    // 躺着跨过洞不算赢，也不掉
+    lv.cells[size_t(1) * 7 + 4] = game::Cell::Stone;
+    lv.cells[size_t(1) * 7 + 3] = game::Cell::Goal;
+    game::SimState s2 = game::initial_state(lv);
+    s2.block = {1, 1, 1, 1, 2};
+    game::StepResult r2 = game::step(lv, s2, game::Dir::PlusX);  // 躺在 (2,1),(3,1)
+    CHECK(r2.kind == game::StepKind::Ok);
+    CHECK(!s2.won);
+}
+
+void test_bridge_support() {
+    game::Level lv = flat(7, 3);
+    lv.cells[size_t(1) * 7 + 4] = game::Cell::Void;
+    add_bridge(lv, {{4, 1}});
+    game::SimState st = game::initial_state(lv);
+    st.block = {2, 1, 2, 1, 1};
+    game::StepResult r = game::step(lv, st, game::Dir::PlusX);
+    CHECK(r.kind == game::StepKind::Fall);  // 桥没展开
+
+    game::SimState s2 = game::initial_state(lv);
+    s2.bridge_active[0] = 1;
+    s2.block = {2, 1, 2, 1, 1};
+    game::StepResult r2 = game::step(lv, s2, game::Dir::PlusX);
+    CHECK(r2.kind == game::StepKind::Ok);
+}
+
+void test_split() {
+    // 大方块竖着站上 split 开关 -> 两个小方块分别传送到 A / B
+    game::Level lv = flat(9, 5);
+    lv.splits.push_back({4, 2, 1, 1, 8, 4});
+    game::SimState st = game::initial_state(lv);
+    st.block = {2, 2, 2, 1, 1};
+    game::StepResult r = game::step(lv, st, game::Dir::PlusX);
+    CHECK(r.split);
+    CHECK(st.form == game::Form::Split);
+    CHECK((st.small[0] == game::Small{1, 1}));
+    CHECK((st.small[1] == game::Small{8, 4}));
+    CHECK(st.active == 0);
+
+    // 小方块可以踩圆形按钮
+    game::Level lb = flat(9, 5);
+    int b0 = add_bridge(lb, {{8, 2}});
+    lb.buttons.push_back({5, 2, false, {b0}});
+    game::SimState sb = game::initial_state(lb);
+    sb.form = game::Form::Split;
+    sb.small[0] = {4, 2};
+    sb.small[1] = {1, 1};
+    game::step(lb, sb, game::Dir::PlusX);
+    CHECK(sb.bridge_active[0] == 1);
+
+    // 小方块不够重，踩不动 X 按钮
+    game::Level lx = flat(9, 5);
+    int b1 = add_bridge(lx, {{8, 2}});
+    lx.buttons.push_back({5, 2, true, {b1}});
+    game::SimState sx = game::initial_state(lx);
+    sx.form = game::Form::Split;
+    sx.small[0] = {4, 2};
+    sx.small[1] = {1, 1};
+    game::step(lx, sx, game::Dir::PlusX);
+    CHECK(sx.bridge_active[0] == 0);
+
+    // 小方块掉进虚空
+    game::Level lf = flat(9, 5);
+    lf.cells[size_t(2) * 9 + 5] = game::Cell::Void;
+    game::SimState sf = game::initial_state(lf);
+    sf.form = game::Form::Split;
+    sf.small[0] = {4, 2};
+    sf.small[1] = {1, 1};
+    game::StepResult rf = game::step(lf, sf, game::Dir::PlusX);
+    CHECK(rf.kind == game::StepKind::Fall);
+    CHECK(!sf.alive);
+
+    // 两个小方块相邻立即合并成躺着的 1x1x2
+    game::Level lm = flat(9, 5);
+    game::SimState sm = game::initial_state(lm);
+    sm.form = game::Form::Split;
+    sm.small[0] = {2, 2};
+    sm.small[1] = {4, 2};
+    sm.active = 0;
+    game::StepResult rm = game::step(lm, sm, game::Dir::PlusX);
+    CHECK(rm.merge);
+    CHECK(sm.form == game::Form::Big);
+    CHECK((sm.block == (game::Block{3, 2, 2, 1, 1})));
+
+    // 小方块站在洞上不算过关
+    game::Level lg = flat(9, 5);
+    lg.cells[size_t(2) * 9 + 6] = game::Cell::Goal;
+    game::SimState sg = game::initial_state(lg);
+    sg.form = game::Form::Split;
+    sg.small[0] = {5, 2};
+    sg.small[1] = {1, 1};
+    game::StepResult rg = game::step(lg, sg, game::Dir::PlusX);
+    CHECK(rg.kind == game::StepKind::Ok);
+    CHECK(!sg.won);
+}
+
+void test_level_format() {
+    const char* path = "tmp_multi_level.txt";
+    {
+        std::ofstream f(path);
+        f << "name multi\n"
+             "grid 9 5\n"
+             "#########\n"
+             "#S..#...#\n"
+             "#...#...#\n"
+             "#...#..O#\n"
+             "#########\n"
+             "end\n"
+             "bridge A 4 1 4 2 lock-open\n"
+             "bridge B 4 3 4 3 active lock-closed\n"
+             "button round 2 2 A B\n";
+    }
+    game::Level lv;
+    std::string err;
+    bool ok = game::load_level_file(path, &lv, &err);
+    CHECK(ok);
+    if (!ok) std::printf("  format error: %s\n", err.c_str());
+    if (ok) {
+        CHECK(lv.bridges.size() == 2);
+        CHECK(lv.buttons.size() == 1);
+        CHECK(lv.buttons[0].bridges.size() == 2);
+        if (lv.bridges.size() == 2) {
+            CHECK(lv.bridges[0].lock == game::BridgeLock::Open);
+            CHECK(lv.bridges[1].lock == game::BridgeLock::Closed);
+            CHECK(lv.bridges[1].initially_active);
+        }
+        if (!lv.buttons.empty()) {
+            CHECK(lv.buttons[0].bridges[0] == 0);
+            CHECK(lv.buttons[0].bridges[1] == 1);
+        }
+    }
+    std::remove(path);
+}
+
+void test_levels(const std::string& dir) {
+    std::string err;
+    std::vector<game::Level> levels = game::load_levels_dir(dir, &err);
+    CHECK(!levels.empty());
+    if (levels.empty()) {
+        std::printf("  加载错误: %s\n", err.c_str());
+        return;
+    }
+    std::printf("loaded %zu levels from %s\n", levels.size(), dir.c_str());
+    for (auto& lv : levels) {
+        std::string e;
+        CHECK(lv.validate(&e));
+        game::Solution s = game::solve_level(lv);
+        std::printf("  %-24s %2zu moves%s\n", lv.name.c_str(), s.moves.size(),
+                    s.found ? "" : "  <-- UNSOLVED");
+        CHECK(s.found);
+        if (!s.found) continue;
+        game::SimState st = game::initial_state(lv);
+        for (const game::Move& m : s.moves) {
+            if (m.kind == game::Move::Switch) {
+                game::toggle_active(st);
+                continue;
+            }
+            game::StepResult r = game::step(lv, st, m.dir);
+            if (r.kind == game::StepKind::Fall) CHECK(false);
+        }
+        CHECK(st.won);
+
+        // 同时走一遍表现层状态机（翻滚/分裂/合并/入洞）
+        game::Game gtest;
+        gtest.set_level(&lv);
+        for (const game::Move& m : s.moves) {
+            if (m.kind == game::Move::Switch) {
+                gtest.switch_piece();
+                continue;
+            }
+            gtest.move(m.dir);
+            int guard = 0;
+            while (gtest.phase == game::Phase::Rolling && guard++ < 240)
+                gtest.update(1.0f / 120.0f);
+            if (gtest.phase == game::Phase::Falling) break;
+        }
+        for (int i = 0; i < 300 && gtest.phase != game::Phase::Complete; ++i)
+            gtest.update(1.0f / 120.0f);
+        CHECK(gtest.phase == game::Phase::Complete);
+    }
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    std::string dir = argc > 1 ? argv[1] : "levels";
+    test_geometry();
+    test_fall_and_wood();
+    test_buttons();
+    test_goal();
+    test_bridge_support();
+    test_split();
+    test_level_format();
+    test_levels(dir);
+    if (g_fail == 0) std::printf("ALL TESTS PASSED\n");
+    else std::printf("%d FAILURES\n", g_fail);
+    return g_fail == 0 ? 0 : 1;
+}

@@ -1,0 +1,409 @@
+#include "app.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cwchar>
+
+namespace app {
+namespace {
+
+constexpr int kNormal = 400;
+constexpr int kSemi = 600;
+constexpr int kBold = 700;
+
+std::wstring two_digits(int n) {
+    wchar_t b[8];
+    std::swprintf(b, 8, L"%02d", n);
+    return b;
+}
+
+std::wstring ellipsize(const std::wstring& s, float size, int weight, float maxw) {
+    if (platform::text_width(size, weight, s) <= maxw) return s;
+    std::wstring out = s;
+    while (!out.empty() &&
+           platform::text_width(size, weight, out + L"…") > maxw)
+        out.pop_back();
+    return out + L"…";
+}
+
+}  // namespace
+
+bool App::init(const std::string& levels_dir, bool hidden) {
+    levels_dir_ = levels_dir;
+    levels_ = game::load_levels_dir(levels_dir, &error_);
+    if (levels_.empty()) return false;
+    names_.clear();
+    hints_.clear();
+    for (auto& lv : levels_) {
+        names_.push_back(platform::to_wide(lv.name));
+        hints_.push_back(platform::to_wide(lv.hint));
+    }
+    if (!platform::init(w_, h_, "3D Push Box", hidden)) return false;
+    w_ = platform::width();
+    h_ = platform::height();
+    bind();
+    scene_.menu_background(fb_);
+    return true;
+}
+
+void App::bind() {
+    fb_.bind(platform::pixels(), platform::width(), platform::height());
+    ui_.r = &ui_r_;
+    // 这里不能重置 ui_.mx/my：render() 每帧都会调用 bind()，重置会让点击坐标永远无效。
+}
+
+int App::run() {
+    double last = platform::now();
+    while (platform::running()) {
+        platform::Input in;
+        platform::poll(in);
+        double tn = platform::now();
+        float dt = float(tn - last);
+        last = tn;
+        if (dt > 0.05f) dt = 0.05f;
+        ui_.mx = in.mx;
+        ui_.my = in.my;
+        ui_.mouse_down = in.mouse_down;
+        ui_.click = in.mouse_click;
+        update(dt, in);
+        action_ = Action{};
+        render();
+        apply(action_);
+        platform::present();
+    }
+    return 0;
+}
+
+void App::update(float dt, const platform::Input& in) {
+    time_ += dt;
+    if (screen_ != Screen::Play || current_ < 0) return;
+
+    if (in.key[platform::KeyEsc]) {
+        if (paused_) {
+            paused_ = false;
+        } else if (game_.phase == game::Phase::Complete) {
+            screen_ = Screen::Levels;
+        } else {
+            paused_ = true;
+        }
+    }
+    if (in.key[platform::KeyR] && !paused_ && game_.phase != game::Phase::Complete)
+        game_.reset();
+
+    if (paused_) return;
+
+    if (game_.phase != game::Phase::Complete) {
+        if (in.key[platform::KeySpace]) game_.switch_piece();
+        if (in.key[platform::KeyLeft]) game_.move(game::Dir::MinusX);
+        if (in.key[platform::KeyRight]) game_.move(game::Dir::PlusX);
+        if (in.key[platform::KeyUp]) game_.move(game::Dir::PlusY);
+        if (in.key[platform::KeyDown]) game_.move(game::Dir::MinusY);
+        game_.update(dt);
+    } else {
+        game_.update(dt);
+    }
+}
+
+void App::start_level(int index) {
+    if (index < 0 || index >= int(levels_.size())) return;
+    current_ = index;
+    game_.set_level(&levels_[index]);
+    screen_ = Screen::Play;
+    paused_ = false;
+}
+
+void App::apply(const Action& a) {
+    switch (a.kind) {
+        case Action::Start:
+            start_level(a.level);
+            break;
+        case Action::Restart:
+            if (current_ >= 0) {
+                game_.reset();
+                paused_ = false;
+            }
+            break;
+        case Action::Levels:
+            screen_ = Screen::Levels;
+            paused_ = false;
+            break;
+        case Action::Next:
+            if (current_ + 1 < int(levels_.size()))
+                start_level(current_ + 1);
+            else if (current_ >= 0)
+                game_.reset();
+            break;
+        case Action::Resume:
+            paused_ = false;
+            break;
+        default:
+            break;
+    }
+}
+
+core::Rect App::card_rect(int index) const {
+    const int cols = levels_.size() > 6 ? 4 : 3;
+    const float cw = cols == 4 ? 280.0f : 300.0f;
+    const float ch = 150.0f, gap = 20.0f;
+    float total = cols * cw + (cols - 1) * gap;
+    float x0 = (float(w_) - total) * 0.5f;
+    int col = index % cols, row = index / cols;
+    return {x0 + col * (cw + gap), card_top() + row * (ch + gap), cw, ch};
+}
+
+float App::card_top() const {
+    const int cols = levels_.size() > 6 ? 4 : 3;
+    int rows = (int(levels_.size()) + cols - 1) / cols;
+    float total = rows * 150.0f + (rows - 1) * 20.0f;
+    return 214.0f + std::max(0.0f, (h_ - 300.0f - total) * 0.18f);
+}
+
+void App::render() {
+    bind();
+    ui_r_.begin(fb_, scene_.atlas(), ui_cam_);
+    if (screen_ == Screen::Levels)
+        render_levels();
+    else
+        render_play();
+}
+
+void App::render_levels() {
+    scene_.menu_background(fb_);
+    const auto& th = ui_.theme;
+    float x0 = card_rect(0).x;
+
+    ui::label(ui_, L"3D 推箱子", x0, 44, 46, th.text, kBold);
+    ui_r_.fill_round_rect({x0, 116, 64, 4}, 2, th.accent, 1.0f);
+    ui::label(ui_, L"选择关卡 · 方向键滚动，让方块竖着落进洞里", x0, 132, 15, th.muted, kNormal);
+
+    char buf[128];
+    std::snprintf(buf, sizeof(buf), "LEVELS %d", int(levels_.size()));
+    ui::label(ui_, platform::to_wide(buf), float(w_) - 200, 60, 13, th.muted, kSemi);
+
+    for (int i = 0; i < int(levels_.size()); ++i) {
+        core::Rect r = card_rect(i);
+        bool hover = r.contains(ui_.mx, ui_.my);
+        ui::card(ui_, r, 16, hover);
+        if (hover) ui_r_.stroke_round_rect(r, 16, 1.5f, th.accent, 0.85f);
+
+        ui::label(ui_, two_digits(i + 1), r.x + 20, r.y + 12, 36, th.accent, kBold);
+        ui::label(ui_, names_[size_t(i)], r.x + 20, r.y + 58, 20, th.text, kSemi);
+        ui::label(ui_, ellipsize(hints_[size_t(i)], 13, kNormal, r.w - 40), r.x + 20, r.y + 92,
+                  13, th.muted, kNormal);
+        ui::label(ui_, hover ? L"开始 →" : L"点击进入", r.x + 20, r.y + 118, 13,
+                  hover ? th.accent : th.muted, kSemi);
+
+        if (ui::hit_test(ui_, r).clicked) {
+            action_ = Action{};
+            action_.kind = Action::Start;
+            action_.level = i;
+        }
+    }
+
+    if (!error_.empty())
+        ui::label(ui_, ellipsize(platform::to_wide(error_), 13, kNormal, float(w_) - 120), 60,
+                  float(h_) - 74, 13, 0xFFFF8080, kNormal);
+
+    ui::label(ui_, L"EGE 25.11 · 软件 3D 渲染 · 关卡文件位于 levels/*.txt", 60, float(h_) - 40,
+              13, th.muted, kNormal);
+}
+
+void App::render_play() {
+    if (current_ < 0) return;
+    const game::Level& lv = levels_[size_t(current_)];
+    const auto& th = ui_.theme;
+    scene_.render(fb_, lv, game_);
+
+    // 顶部信息栏
+    ui_r_.fill_rect({0, 0, float(w_), 84}, core::rgba(7, 10, 17), 0.55f);
+    ui_r_.fill_rect({0, 84, float(w_), 1}, core::rgba(255, 255, 255), 0.05f);
+    ui::label(ui_, L"第 " + two_digits(current_ + 1) + L" 关", 30, 14, 13, th.muted, kSemi);
+    ui::label(ui_, names_[size_t(current_)], 30, 34, 24, th.text, kSemi);
+
+    std::wstring moves = L"步数 " + std::to_wstring(game_.moves);
+    ui::label(ui_, moves, float(w_) - 420, 36, 15, th.muted, kNormal);
+
+    core::Rect restart{float(w_) - 250, 24, 96, 36};
+    core::Rect levels{float(w_) - 142, 24, 96, 36};
+    bool interactive = !paused_ && game_.phase != game::Phase::Complete;
+    ui::Hit h;
+    ui::button(ui_, restart, L"重玩 R", false, &h);
+    if (interactive && h.clicked) {
+        action_ = Action{};
+        action_.kind = Action::Restart;
+    }
+    ui::button(ui_, levels, L"选关 Esc", false, &h);
+    if (interactive && h.clicked) {
+        action_ = Action{};
+        action_.kind = Action::Levels;
+    }
+
+    // 底部提示
+    ui_r_.fill_rect({0, float(h_ - 48), float(w_), 48}, core::rgba(7, 10, 17), 0.5f);
+    ui::label(ui_, ellipsize(hints_[size_t(current_)], 14, kNormal, float(w_) - 620), 30,
+              float(h_) - 33, 14, th.muted, kNormal);
+    ui::label(ui_, L"方向键 / WASD 滚动 · 空格 切换分身 · R 重玩 · Esc 暂停", float(w_) - 620,
+              float(h_) - 33, 13, th.muted, kNormal);
+
+    if (game_.death_msg > 0.0f) {
+        float a = core::clampf(game_.death_msg, 0.0f, 1.0f);
+        uint32_t c = core::mix(core::rgba(24, 30, 44), core::rgba(255, 130, 110), a);
+        std::wstring msg = L"掉进虚空了…";
+        float tw = platform::text_width(28, kSemi, msg);
+        platform::draw_text((w_ - tw) * 0.5f, h_ * 0.40f, 28, kSemi, c, msg);
+    }
+
+    if (game_.phase == game::Phase::Complete) {
+        ui::dim(ui_, 0.66f);
+        core::Rect card{float(w_ / 2 - 260), float(h_ / 2 - 150), 520, 300};
+        ui::card(ui_, card, 20, false);
+        ui::label(ui_, L"过关", card.x + 40, card.y + 34, 40, th.success, kBold);
+        std::wstring sub = L"第 " + two_digits(current_ + 1) + L" 关 · 步数 " +
+                           std::to_wstring(game_.moves);
+        ui::label(ui_, sub, card.x + 42, card.y + 92, 16, th.muted, kNormal);
+
+        core::Rect b1{card.x + 40, card.y + 190, 180, 46};
+        core::Rect b2{card.x + 236, card.y + 190, 110, 46};
+        core::Rect b3{card.x + 358, card.y + 190, 110, 46};
+        bool next_exists = current_ + 1 < int(levels_.size());
+        ui::button(ui_, b1, next_exists ? L"下一关" : L"再玩一次", true, &h);
+        if (h.clicked) {
+            action_ = Action{};
+            action_.kind = next_exists ? Action::Next : Action::Restart;
+        }
+        ui::button(ui_, b2, L"重玩", false, &h);
+        if (h.clicked) {
+            action_ = Action{};
+            action_.kind = Action::Restart;
+        }
+        ui::button(ui_, b3, L"选关", false, &h);
+        if (h.clicked) {
+            action_ = Action{};
+            action_.kind = Action::Levels;
+        }
+    } else if (paused_) {
+        ui::dim(ui_, 0.62f);
+        core::Rect card{float(w_ / 2 - 210), float(h_ / 2 - 150), 420, 300};
+        ui::card(ui_, card, 20, false);
+        ui::label(ui_, L"暂停", card.x + 34, card.y + 26, 30, th.text, kSemi);
+        core::Rect b1{card.x + 100, card.y + 84, 220, 44};
+        core::Rect b2{card.x + 100, card.y + 140, 220, 44};
+        core::Rect b3{card.x + 100, card.y + 196, 220, 44};
+        ui::button(ui_, b1, L"继续", true, &h);
+        if (h.clicked) {
+            action_ = Action{};
+            action_.kind = Action::Resume;
+        }
+        ui::button(ui_, b2, L"重玩", false, &h);
+        if (h.clicked) {
+            action_ = Action{};
+            action_.kind = Action::Restart;
+        }
+        ui::button(ui_, b3, L"选关", false, &h);
+        if (h.clicked) {
+            action_ = Action{};
+            action_.kind = Action::Levels;
+        }
+    }
+}
+
+bool App::bench(int frames) {
+    if (levels_.empty()) return false;
+    start_level(0);
+    for (int i = 0; i < 8; ++i) {
+        action_ = Action{};
+        ui_.mx = ui_.my = -100;
+        render();
+    }
+    double t0 = platform::now();
+    for (int i = 0; i < frames; ++i) {
+        action_ = Action{};
+        ui_.mx = ui_.my = -100;
+        render();
+    }
+    double dt = platform::now() - t0;
+    std::printf("bench: %d frames, %.2f ms/frame (%.0f fps)\n", frames,
+                dt * 1000.0 / std::max(1, frames), frames / std::max(1e-6, dt));
+    return true;
+}
+
+bool App::shot_level(int index, const char* path) {
+    if (index < 0 || index >= int(levels_.size())) return false;
+    start_level(index);
+    action_ = Action{};
+    ui_.mx = ui_.my = -100;
+    render();
+    return platform::save_png(path);
+}
+
+bool App::shot_menu(const char* path) {
+    screen_ = Screen::Levels;
+    action_ = Action{};
+    ui_.mx = ui_.my = -100;
+    render();
+    return platform::save_png(path);
+}
+
+bool App::shot_win(int index, const char* path) {
+    if (index < 0 || index >= int(levels_.size())) return false;
+    start_level(index);
+    game_.phase = game::Phase::Complete;
+    action_ = Action{};
+    ui_.mx = ui_.my = -100;
+    render();
+    return platform::save_png(path);
+}
+
+bool App::shot_pause(int index, const char* path) {
+    if (index < 0 || index >= int(levels_.size())) return false;
+    start_level(index);
+    paused_ = true;
+    action_ = Action{};
+    ui_.mx = ui_.my = -100;
+    render();
+    return platform::save_png(path);
+}
+
+bool App::shot_roll(int index, int dir, const char* path) {
+    if (index < 0 || index >= int(levels_.size())) return false;
+    start_level(index);
+    const game::Dir dirs[4] = {game::Dir::PlusX, game::Dir::MinusX, game::Dir::PlusY,
+                               game::Dir::MinusY};
+    game_.move(dirs[dir & 3]);
+    // 推进到翻滚中段
+    for (int i = 0; i < 16; ++i) game_.update(1.0f / 120.0f);
+    action_ = Action{};
+    ui_.mx = ui_.my = -100;
+    render();
+    return platform::save_png(path);
+}
+
+bool App::shot_after(int index, const std::string& moves, const char* path) {
+    if (index < 0 || index >= int(levels_.size())) return false;
+    start_level(index);
+    for (char c : moves) {
+        if (c == 'S' || c == 's') {
+            game_.switch_piece();
+            continue;
+        }
+        game::Dir d = game::Dir::PlusX;
+        switch (c) {
+            case 'L': case 'l': d = game::Dir::MinusX; break;
+            case 'U': case 'u': d = game::Dir::PlusY; break;
+            case 'D': case 'd': d = game::Dir::MinusY; break;
+            default: d = game::Dir::PlusX; break;
+        }
+        game_.move(d);
+        while (game_.phase == game::Phase::Rolling) game_.update(1.0f / 120.0f);
+        if (game_.phase == game::Phase::Falling) break;
+        if (game_.phase == game::Phase::Winning) break;
+    }
+    for (int i = 0; i < 30; ++i) game_.update(1.0f / 120.0f);  // 让桥/按钮过渡到位
+    action_ = Action{};
+    ui_.mx = ui_.my = -100;
+    render();
+    return platform::save_png(path);
+}
+
+}  // namespace app

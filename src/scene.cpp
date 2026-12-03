@@ -1,0 +1,364 @@
+#include "scene.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace render {
+namespace {
+
+inline float cell_noise(int x, int y) {
+    uint32_t h = uint32_t(x) * 374761393u + uint32_t(y) * 668265263u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return float((h ^ (h >> 16)) & 255) / 255.0f;
+}
+
+void quad_uv(Rasterizer& r, const core::Vec3 p[4], int tex, float shade, int mode = 0) {
+    const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    r.quad(p, uv, tex, shade, mode);
+}
+
+}  // namespace
+
+void SceneRenderer::build_background(int w, int h) {
+    if (w == bg_w_ && h == bg_h_) return;
+    bg_w_ = w;
+    bg_h_ = h;
+    bg_.resize(size_t(w) * size_t(h));
+    for (int y = 0; y < h; ++y) {
+        float t = float(y) / float(std::max(1, h - 1));
+        float r = 9.0f + 11.0f * t, g = 13.0f + 14.0f * t, b = 23.0f + 20.0f * t;
+        for (int x = 0; x < w; ++x) {
+            float dx = (float(x) - w * 0.5f) / (w * 0.60f);
+            float dy = (float(y) - h * 0.44f) / (h * 0.72f);
+            float glow = std::exp(-(dx * dx + dy * dy) * 2.0f);
+            float rr = r + glow * 18.0f, gg = g + glow * 28.0f, bb = b + glow * 52.0f;
+            float vx = std::fabs(float(x) / float(w) - 0.5f) * 2.0f;
+            float vy = std::fabs(float(y) / float(h) - 0.5f) * 2.0f;
+            float vig = 1.0f - 0.40f * std::pow(std::max(vx, vy), 2.4f);
+            bg_[size_t(y) * size_t(w) + size_t(x)] =
+                core::rgba(int(core::clampf(rr * vig, 0, 255)),
+                           int(core::clampf(gg * vig, 0, 255)),
+                           int(core::clampf(bb * vig, 0, 255)));
+        }
+    }
+}
+
+void SceneRenderer::menu_background(core::Framebuffer& fb) {
+    if (atlas_.px.empty()) atlas_.build();
+    build_background(fb.w, fb.h);
+    std::memcpy(fb.px, bg_.data(), size_t(fb.w) * size_t(fb.h) * 4);
+    fb.clear_depth();
+}
+
+void SceneRenderer::render(core::Framebuffer& fb, const game::Level& lv, const game::Game& g) {    if (atlas_.px.empty()) atlas_.build();
+    if (lv.w != level_w_ || lv.h != level_h_) {
+        level_w_ = lv.w;
+        level_h_ = lv.h;
+    }
+    build_background(fb.w, fb.h);
+    std::memcpy(fb.px, bg_.data(), size_t(fb.w) * size_t(fb.h) * 4);
+    fb.clear_depth();
+
+    const int span = std::max(lv.w, lv.h);
+    core::Vec3 target{lv.w * 0.5f, lv.h * 0.5f, 0.45f};
+    float dist = 1.95f * float(span) + 3.4f;
+    cam_.look(target, core::Vec3{1.0f, 1.0f, 1.12f}, dist, fb.h);
+    r_.begin(fb, atlas_, cam_);
+
+    draw_floor(lv, g);
+    draw_goal(lv);
+    draw_specials(lv, g);
+    draw_bridges(lv, g);
+    draw_buttons(lv, g);
+    draw_shadow(lv, g);
+    draw_box(lv, g);
+}
+
+bool SceneRenderer::floor_at(const game::Level& lv, const game::Game& g, int x, int y) const {
+    if (!lv.inside(x, y)) return false;
+    game::Cell c = lv.at(x, y);
+    if (c == game::Cell::Goal) return false;
+    if (c == game::Cell::Void) {
+        int bi = lv.bridge_at_cell(x, y);
+        return bi >= 0 && bi < int(g.bridge_anim.size()) && g.bridge_anim[bi] > 0.55f;
+    }
+    if (c == game::Cell::Wood &&
+        g.sim.wood_broken[size_t(y) * size_t(lv.w) + size_t(x)] != 0)
+        return false;
+    return true;
+}
+
+void SceneRenderer::draw_floor(const game::Level& lv, const game::Game& g) {
+    const float bottom = -0.85f;
+    for (int y = 0; y < lv.h; ++y) {
+        for (int x = 0; x < lv.w; ++x) {
+            game::Cell c = lv.at(x, y);
+            if (c == game::Cell::Void || c == game::Cell::Goal) continue;
+            if (c == game::Cell::Wood &&
+                g.sim.wood_broken[size_t(y) * size_t(lv.w) + size_t(x)] != 0)
+                continue;
+            float fx = float(x), fy = float(y);
+            int tex = c == game::Cell::Wood ? TEX_WOOD : TEX_STONE;
+            float shade = 0.92f + 0.08f * cell_noise(x, y);
+            core::Vec3 p[4] = {{fx, fy, 0}, {fx + 1, fy, 0}, {fx + 1, fy + 1, 0}, {fx, fy + 1, 0}};
+            quad_uv(r_, p, tex, shade);
+
+            const bool l = !floor_at(lv, g, x - 1, y) && lv.at(x - 1, y) != game::Cell::Goal;
+            const bool rr = !floor_at(lv, g, x + 1, y) && lv.at(x + 1, y) != game::Cell::Goal;
+            const bool b = !floor_at(lv, g, x, y - 1) && lv.at(x, y - 1) != game::Cell::Goal;
+            const bool t = !floor_at(lv, g, x, y + 1) && lv.at(x, y + 1) != game::Cell::Goal;
+
+            if (l) {
+                core::Vec3 q[4] = {{fx, fy, 0}, {fx, fy + 1, 0}, {fx, fy + 1, bottom}, {fx, fy, bottom}};
+                quad_uv(r_, q, tex, shade * 0.62f);
+            }
+            if (rr) {
+                core::Vec3 q[4] = {{fx + 1, fy, 0}, {fx + 1, fy + 1, 0},
+                                   {fx + 1, fy + 1, bottom}, {fx + 1, fy, bottom}};
+                quad_uv(r_, q, tex, shade * 0.58f);
+            }
+            if (b) {
+                core::Vec3 q[4] = {{fx, fy, 0}, {fx + 1, fy, 0},
+                                   {fx + 1, fy, bottom}, {fx, fy, bottom}};
+                quad_uv(r_, q, tex, shade * 0.54f);
+            }
+            if (t) {
+                core::Vec3 q[4] = {{fx, fy + 1, 0}, {fx + 1, fy + 1, 0},
+                                   {fx + 1, fy + 1, bottom}, {fx, fy + 1, bottom}};
+                quad_uv(r_, q, tex, shade * 0.57f);
+            }
+        }
+    }
+}
+
+void SceneRenderer::draw_goal(const game::Level& lv) {
+    const float bottom = -0.60f;
+    for (int y = 0; y < lv.h; ++y)
+        for (int x = 0; x < lv.w; ++x) {
+            if (lv.at(x, y) != game::Cell::Goal) continue;
+            float x0 = float(x), y0 = float(y), x1 = x0 + 1, y1 = y0 + 1;
+            core::Vec3 wl[4] = {{x0, y0, 0}, {x0, y1, 0}, {x0, y1, bottom}, {x0, y0, bottom}};
+            core::Vec3 wr[4] = {{x1, y0, 0}, {x1, y1, 0}, {x1, y1, bottom}, {x1, y0, bottom}};
+            core::Vec3 wb[4] = {{x0, y0, 0}, {x1, y0, 0}, {x1, y0, bottom}, {x0, y0, bottom}};
+            core::Vec3 wt[4] = {{x0, y1, 0}, {x1, y1, 0}, {x1, y1, bottom}, {x0, y1, bottom}};
+            quad_uv(r_, wl, TEX_STONE, 0.46f);
+            quad_uv(r_, wr, TEX_STONE, 0.46f);
+            quad_uv(r_, wb, TEX_STONE, 0.38f);
+            quad_uv(r_, wt, TEX_STONE, 0.38f);
+            core::Vec3 pb[4] = {{x0, y0, bottom}, {x1, y0, bottom},
+                                {x1, y1, bottom}, {x0, y1, bottom}};
+            quad_uv(r_, pb, TEX_GOAL, 1.1f);
+
+            // 洞口橙色描边，让目标一眼可见
+            const float rw = 0.055f, rz = 0.012f;
+            core::Vec3 e0[4] = {{x0, y0, rz}, {x1, y0, rz}, {x1, y0 + rw, rz}, {x0, y0 + rw, rz}};
+            core::Vec3 e1[4] = {{x0, y1 - rw, rz}, {x1, y1 - rw, rz}, {x1, y1, rz}, {x0, y1, rz}};
+            core::Vec3 e2[4] = {{x0, y0, rz}, {x0 + rw, y0, rz}, {x0 + rw, y1, rz}, {x0, y1, rz}};
+            core::Vec3 e3[4] = {{x1 - rw, y0, rz}, {x1, y0, rz}, {x1, y1, rz}, {x1 - rw, y1, rz}};
+            quad_uv(r_, e0, TEX_RIM, 1.0f);
+            quad_uv(r_, e1, TEX_RIM, 0.9f);
+            quad_uv(r_, e2, TEX_RIM, 0.95f);
+            quad_uv(r_, e3, TEX_RIM, 0.85f);
+        }
+}
+
+void SceneRenderer::draw_specials(const game::Level& lv, const game::Game& g) {
+    if (lv.splits.empty()) return;
+    float pulse = 0.95f + 0.05f * std::sin(g.time * 2.4f);
+    for (const game::SplitDef& s : lv.splits) {
+        float cx = s.x + 0.5f, cy = s.y + 0.5f, half = 0.46f;
+        core::Vec3 p[4] = {{cx - half, cy - half, 0.014f}, {cx + half, cy - half, 0.014f},
+                           {cx + half, cy + half, 0.014f}, {cx - half, cy + half, 0.014f}};
+        quad_uv(r_, p, TEX_SPLIT, pulse);
+
+        auto spawn_mark = [&](int dx, int dy, float shade) {
+            float sx = dx + 0.5f, sy = dy + 0.5f, sh = 0.34f;
+            core::Vec3 q[4] = {{sx - sh, sy - sh, 0.016f}, {sx + sh, sy - sh, 0.016f},
+                               {sx + sh, sy + sh, 0.016f}, {sx - sh, sy + sh, 0.016f}};
+            quad_uv(r_, q, TEX_SPAWN, shade);
+        };
+        spawn_mark(s.ax, s.ay, 1.0f);
+        spawn_mark(s.bx, s.by, 0.82f);
+    }
+}
+
+void SceneRenderer::draw_bridges(const game::Level& lv, const game::Game& g) {
+    const float thick = 0.16f;
+    for (int y = 0; y < lv.h; ++y)
+        for (int x = 0; x < lv.w; ++x) {
+            int bi = lv.bridge_at_cell(x, y);
+            if (bi < 0 || bi >= int(g.bridge_anim.size())) continue;
+            float a = g.bridge_anim[bi];
+            if (a <= 0.01f) continue;
+            float z = -(1.0f - core::smoothstep(a)) * 0.95f;
+            float fx = float(x), fy = float(y);
+            core::Vec3 p[4] = {{fx, fy, z}, {fx + 1, fy, z}, {fx + 1, fy + 1, z}, {fx, fy + 1, z}};
+            quad_uv(r_, p, TEX_BRIDGE, 0.95f + 0.10f * a);
+            core::Vec3 s0[4] = {{fx, fy, z}, {fx, fy + 1, z}, {fx, fy + 1, z - thick}, {fx, fy, z - thick}};
+            core::Vec3 s1[4] = {{fx + 1, fy, z}, {fx + 1, fy + 1, z},
+                                {fx + 1, fy + 1, z - thick}, {fx + 1, fy, z - thick}};
+            core::Vec3 s2[4] = {{fx, fy, z}, {fx + 1, fy, z}, {fx + 1, fy, z - thick}, {fx, fy, z - thick}};
+            core::Vec3 s3[4] = {{fx, fy + 1, z}, {fx + 1, fy + 1, z},
+                                {fx + 1, fy + 1, z - thick}, {fx, fy + 1, z - thick}};
+            quad_uv(r_, s0, TEX_BRIDGE, 0.55f);
+            quad_uv(r_, s1, TEX_BRIDGE, 0.50f);
+            quad_uv(r_, s2, TEX_BRIDGE, 0.48f);
+            quad_uv(r_, s3, TEX_BRIDGE, 0.52f);
+        }
+}
+
+void SceneRenderer::draw_buttons(const game::Level& lv, const game::Game& g) {
+    for (size_t i = 0; i < lv.buttons.size(); ++i) {
+        const game::ButtonDef& b = lv.buttons[i];
+        float press = i < g.button_press.size() ? g.button_press[i] : 0.0f;
+        float height = 0.11f - 0.07f * press;
+        float cx = b.x + 0.5f, cy = b.y + 0.5f;
+        float half = 0.31f;
+        bool on = g.button_visual(int(i));
+        int top_tex = b.hard ? (on ? TEX_BTN_X_ON : TEX_BTN_X)
+                             : (on ? TEX_BTN_ROUND_ON : TEX_BTN_ROUND);
+        core::Vec3 top[4] = {{cx - half, cy - half, height}, {cx + half, cy - half, height},
+                             {cx + half, cy + half, height}, {cx - half, cy + half, height}};
+        quad_uv(r_, top, top_tex, 1.0f);
+        core::Vec3 s0[4] = {{cx - half, cy - half, height}, {cx - half, cy + half, height},
+                            {cx - half, cy + half, 0}, {cx - half, cy - half, 0}};
+        core::Vec3 s1[4] = {{cx + half, cy - half, height}, {cx + half, cy + half, height},
+                            {cx + half, cy + half, 0}, {cx + half, cy - half, 0}};
+        core::Vec3 s2[4] = {{cx - half, cy - half, height}, {cx + half, cy - half, height},
+                            {cx + half, cy - half, 0}, {cx - half, cy - half, 0}};
+        core::Vec3 s3[4] = {{cx - half, cy + half, height}, {cx + half, cy + half, height},
+                            {cx + half, cy + half, 0}, {cx - half, cy + half, 0}};
+        quad_uv(r_, s0, TEX_BRIDGE, 0.55f);
+        quad_uv(r_, s1, TEX_BRIDGE, 0.50f);
+        quad_uv(r_, s2, TEX_BRIDGE, 0.46f);
+        quad_uv(r_, s3, TEX_BRIDGE, 0.52f);
+    }
+}
+
+void SceneRenderer::draw_block(const game::Game& g, const game::Block& b, bool use_roll,
+                               float zoff, float tint, bool active_marker) {
+    auto tf = [&](core::Vec3 p) -> core::Vec3 {
+        if (use_roll) {
+            core::Vec3 rel = p - g.roll_pivot;
+            float along = core::dot(rel, g.roll_axis);
+            core::Vec3 perp = rel - g.roll_axis * along;
+            perp.z = 0;
+            float a = g.roll_angle();
+            float ca = std::cos(a), sa = std::sin(a);
+            p = g.roll_pivot + g.roll_axis * (along * ca + rel.z * sa) + perp +
+                core::Vec3{0, 0, -along * sa + rel.z * ca};
+        }
+        p.z += zoff;
+        return p;
+    };
+
+    const float x0 = float(b.x), x1 = float(b.x + b.dx);
+    const float y0 = float(b.y), y1 = float(b.y + b.dy);
+    const float z1 = float(b.dz);
+
+    auto add = [&](core::Vec3 p0, core::Vec3 p1, core::Vec3 p2, core::Vec3 p3, int tex,
+                   float shade) {
+        core::Vec3 p[4] = {tf(p0), tf(p1), tf(p2), tf(p3)};
+        quad_uv(r_, p, tex, shade);
+    };
+
+    add({x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}, TEX_BLOCK, 1.08f * tint);
+    add({x1, y0, 0}, {x1, y1, 0}, {x1, y1, z1}, {x1, y0, z1}, TEX_BLOCK, 0.93f * tint);
+    add({x0, y0, 0}, {x0, y1, 0}, {x0, y1, z1}, {x0, y0, z1}, TEX_BLOCK, 0.79f * tint);
+    add({x0, y1, 0}, {x1, y1, 0}, {x1, y1, z1}, {x0, y1, z1}, TEX_BLOCK, 0.99f * tint);
+    add({x0, y0, 0}, {x1, y0, 0}, {x1, y0, z1}, {x0, y0, z1}, TEX_BLOCK, 0.73f * tint);
+
+    if (active_marker) {
+        const float rz = z1 + 0.014f;
+        const float w = 0.05f;
+        add({x0, y0, rz}, {x1, y0, rz}, {x1, y0 + w, rz}, {x0, y0 + w, rz}, TEX_RIM, 1.1f);
+        add({x0, y1 - w, rz}, {x1, y1 - w, rz}, {x1, y1, rz}, {x0, y1, rz}, TEX_RIM, 0.95f);
+        add({x0, y0, rz}, {x0 + w, y0, rz}, {x0 + w, y1, rz}, {x0, y1, rz}, TEX_RIM, 1.0f);
+        add({x1 - w, y0, rz}, {x1, y0, rz}, {x1, y1, rz}, {x1 - w, y1, rz}, TEX_RIM, 0.9f);
+    }
+}
+
+void SceneRenderer::draw_box(const game::Level& lv, const game::Game& g) {
+    (void)lv;
+    if (g.sim.form == game::Form::Split) {
+        // 高空视角下小方块太小，用一圈橙色地环标出当前操控的那个
+        {
+            int a = g.sim.active;
+            float cx = g.sim.small[a].x + 0.5f, cy = g.sim.small[a].y + 0.5f;
+            const float h = 0.62f;
+            core::Vec3 ring[4] = {{cx - h, cy - h, 0.030f}, {cx + h, cy - h, 0.030f},
+                                  {cx + h, cy + h, 0.030f}, {cx - h, cy + h, 0.030f}};
+            quad_uv(r_, ring, TEX_RIM, 0.95f);
+        }
+        for (int i = 0; i < 2; ++i) {
+            game::Block b{g.sim.small[i].x, g.sim.small[i].y, 1, 1, 1};
+            bool moving = g.phase == game::Phase::Rolling && g.rolling_small &&
+                          g.roll_small == i;
+            float zoff = (g.phase == game::Phase::Falling && i == g.sim.active) ? g.fall_z : 0.0f;
+            float tint = (i == g.sim.active) ? 1.12f : 0.86f;
+            draw_block(g, b, moving, zoff, tint, i == g.sim.active);
+        }
+        return;
+    }
+
+    float zoff = 0.0f;
+    if (g.phase == game::Phase::Falling) zoff = g.fall_z;
+    else if (g.phase == game::Phase::Winning || g.phase == game::Phase::Complete)
+        zoff = g.win_sink();
+    draw_block(g, g.sim.block, g.phase == game::Phase::Rolling, zoff, 1.0f, false);
+}
+
+void SceneRenderer::shadow_block(const game::Game& g, const game::Block& b, bool use_roll,
+                                 float alpha, float margin) {
+    float minx = 1e9f, maxx = -1e9f, miny = 1e9f, maxy = -1e9f;
+    for (int i = 0; i <= 1; ++i)
+        for (int j = 0; j <= 1; ++j) {
+            core::Vec3 p{float(b.x + i * b.dx), float(b.y + j * b.dy), 0.0f};
+            if (use_roll) {
+                core::Vec3 rel = p - g.roll_pivot;
+                float along = core::dot(rel, g.roll_axis);
+                core::Vec3 perp = rel - g.roll_axis * along;
+                perp.z = 0;
+                float a = g.roll_angle();
+                float ca = std::cos(a), sa = std::sin(a);
+                p = g.roll_pivot + g.roll_axis * (along * ca + rel.z * sa) + perp +
+                    core::Vec3{0, 0, -along * sa + rel.z * ca};
+            }
+            minx = std::min(minx, p.x);
+            maxx = std::max(maxx, p.x);
+            miny = std::min(miny, p.y);
+            maxy = std::max(maxy, p.y);
+        }
+    core::Vec3 q[4] = {{minx - margin, miny - margin, 0.02f},
+                       {maxx + margin, miny - margin, 0.02f},
+                       {maxx + margin, maxy + margin, 0.02f},
+                       {minx - margin, maxy + margin, 0.02f}};
+    quad_uv(r_, q, 0, alpha, 1);
+}
+
+void SceneRenderer::draw_shadow(const game::Level& lv, const game::Game& g) {
+    (void)lv;
+    if (g.sim.form == game::Form::Split) {
+        for (int i = 0; i < 2; ++i) {
+            game::Block b{g.sim.small[i].x, g.sim.small[i].y, 1, 1, 1};
+            bool moving = g.phase == game::Phase::Rolling && g.rolling_small &&
+                          g.roll_small == i;
+            float alpha = (i == g.sim.active) ? 1.0f : 0.82f;
+            if (g.phase == game::Phase::Falling && i == g.sim.active)
+                alpha *= core::clampf(1.0f + g.fall_z * 0.45f, 0.15f, 1.0f);
+            shadow_block(g, b, moving, alpha, 0.55f);
+        }
+        return;
+    }
+
+    float zoff = 0.0f;
+    if (g.phase == game::Phase::Falling) zoff = g.fall_z;
+    else if (g.phase == game::Phase::Winning || g.phase == game::Phase::Complete)
+        zoff = g.win_sink();
+    float alpha = 1.0f;
+    if (zoff < 0.0f) alpha = core::clampf(1.0f + zoff * 0.45f, 0.15f, 1.0f);
+    shadow_block(g, g.sim.block, g.phase == game::Phase::Rolling, alpha, 0.80f);
+}
+
+}  // namespace render
