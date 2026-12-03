@@ -77,7 +77,13 @@ int App::run() {
 
 void App::update(float dt, const platform::Input& in) {
     time_ += dt;
-    if (screen_ != Screen::Play || current_ < 0) return;
+    if (screen_ == Screen::Levels) {
+        if (in.key[platform::KeyLeft]) goto_page(level_page_ - 1);
+        if (in.key[platform::KeyRight]) goto_page(level_page_ + 1);
+        if (in.wheel != 0) goto_page(level_page_ + (in.wheel > 0 ? -1 : 1));
+        return;
+    }
+    if (current_ < 0) return;
 
     if (in.key[platform::KeyEsc]) {
         if (paused_) {
@@ -127,6 +133,7 @@ void App::apply(const Action& a) {
         case Action::Levels:
             screen_ = Screen::Levels;
             paused_ = false;
+            if (current_ >= 0) level_page_ = current_ / kPageSize;
             break;
         case Action::Next:
             if (current_ + 1 < int(levels_.size()))
@@ -143,20 +150,29 @@ void App::apply(const Action& a) {
 }
 
 core::Rect App::card_rect(int index) const {
-    const int cols = levels_.size() > 6 ? 4 : 3;
-    const float cw = cols == 4 ? 280.0f : 300.0f;
-    const float ch = 200.0f, gap = 22.0f;
-    float total = cols * cw + (cols - 1) * gap;
-    float x0 = (float(w_) - total) * 0.5f;
-    int col = index % cols, row = index / cols;
-    return {x0 + col * (cw + gap), card_top() + row * (ch + gap), cw, ch};
+    const int local = index - level_page_ * kPageSize;
+    const int cols = 4;
+    const float cw = 280.0f, ch = 200.0f, gap = 22.0f;
+    const int page_total = std::min(kPageSize, int(levels_.size()) - level_page_ * kPageSize);
+    const int row = local / cols;
+    const int first_in_row = row * cols;
+    const int in_row = std::max(1, std::min(cols, page_total - first_in_row));
+    const float row_width = in_row * cw + (in_row - 1) * gap;
+    const float grid_x0 = (float(w_) - (cols * cw + (cols - 1) * gap)) * 0.5f;
+    // 不足一整行的页（例如 33 关的第 5 页只有 1 张卡）整页居中，其余按左对齐网格排列。
+    const float row_x0 = page_total < cols ? (float(w_) - row_width) * 0.5f : grid_x0;
+    const int col = local % cols;
+    return {row_x0 + col * (cw + gap), card_top() + row * (ch + gap), cw, ch};
 }
 
-float App::card_top() const {
-    const int cols = levels_.size() > 6 ? 4 : 3;
-    int rows = (int(levels_.size()) + cols - 1) / cols;
-    float total = rows * 200.0f + (rows - 1) * 22.0f;
-    return 214.0f + std::max(0.0f, (h_ - 300.0f - total) * 0.18f);
+float App::card_top() const { return 214.0f; }
+
+int App::page_count() const {
+    return std::max(1, (int(levels_.size()) + kPageSize - 1) / kPageSize);
+}
+
+void App::goto_page(int page) {
+    level_page_ = std::max(0, std::min(page, page_count() - 1));
 }
 
 void App::render() {
@@ -171,7 +187,10 @@ void App::render() {
 void App::render_levels() {
     scene_.menu_background(fb_);
     const auto& th = ui_.theme;
-    float x0 = card_rect(0).x;
+    const int pages = page_count();
+    const int first = level_page_ * kPageSize;
+    const int last = std::min(int(levels_.size()), first + kPageSize);
+    float x0 = (float(w_) - (4 * 280.0f + 3 * 22.0f)) * 0.5f;
 
     ui::label(ui_, L"3D 推箱子", x0, 40, 48, th.text, kBold);
     ui_r_.fill_round_rect({x0, 112, 72, 5}, 2.5f, th.accent, 1.0f);
@@ -179,9 +198,26 @@ void App::render_levels() {
 
     char buf[128];
     std::snprintf(buf, sizeof(buf), "LEVELS %d", int(levels_.size()));
-    ui::label(ui_, platform::to_wide(buf), float(w_) - 250, 58, 20, th.muted, kSemi);
+    ui::label(ui_, platform::to_wide(buf), float(w_) - 320, 24, 20, th.muted, kSemi);
 
-    for (int i = 0; i < int(levels_.size()); ++i) {
+    if (pages > 1) {
+        ui::Hit page_hit;
+        if (level_page_ > 0) {
+            core::Rect prev{float(w_) - 320, 64, 50, 44};
+            ui::button(ui_, prev, L"<", false, &page_hit, 24.0f);
+            if (page_hit.clicked) goto_page(level_page_ - 1);
+        }
+        std::wstring page_text = std::to_wstring(level_page_ + 1) + L" / " +
+                                 std::to_wstring(pages);
+        ui::label_center(ui_, page_text, {float(w_) - 260, 64, 110, 44}, 22, th.muted, kSemi);
+        if (level_page_ + 1 < pages) {
+            core::Rect next{float(w_) - 140, 64, 50, 44};
+            ui::button(ui_, next, L">", false, &page_hit, 24.0f);
+            if (page_hit.clicked) goto_page(level_page_ + 1);
+        }
+    }
+
+    for (int i = first; i < last; ++i) {
         core::Rect r = card_rect(i);
         bool hover = r.contains(ui_.mx, ui_.my);
         ui::card(ui_, r, 16, hover);
@@ -207,6 +243,9 @@ void App::render_levels() {
 
     ui::label(ui_, L"EGE 25.11 · 软件 3D 渲染 · 关卡文件位于 levels/*.txt", 60, float(h_) - 44,
               22, th.muted, kNormal);
+    if (pages > 1)
+        ui::label(ui_, L"滚轮 / ← → 翻页", float(w_) - 260, float(h_) - 44, 20, th.muted,
+                  kSemi);
 }
 
 void App::render_play() {
@@ -337,8 +376,11 @@ bool App::shot_level(int index, const char* path) {
     return platform::save_png(path);
 }
 
-bool App::shot_menu(const char* path) {
+bool App::shot_menu(const char* path) { return shot_menu_page(0, path); }
+
+bool App::shot_menu_page(int page, const char* path) {
     screen_ = Screen::Levels;
+    goto_page(page);
     action_ = Action{};
     ui_.mx = ui_.my = -100;
     render();

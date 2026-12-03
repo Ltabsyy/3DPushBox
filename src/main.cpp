@@ -25,10 +25,11 @@ std::string find_levels_dir() {
 }
 
 struct Config {
-    enum Mode { Run, Shot, Menu, Win, Pause, Roll, After, Bench } mode = Run;
+    enum Mode { Run, Shot, Menu, MenuPage, Win, Pause, Roll, After, Bench } mode = Run;
     std::string levels_dir;
     int level = 0;
     int dir = 0;
+    int page = 0;
     int frames = 0;
     std::string moves;
     std::string out;
@@ -50,6 +51,7 @@ int run_app(const Config& cfg, bool gui) {
         case Config::Run: return a.run();
         case Config::Shot: ok = a.shot_level(cfg.level, cfg.out.c_str()); break;
         case Config::Menu: ok = a.shot_menu(cfg.out.c_str()); break;
+        case Config::MenuPage: ok = a.shot_menu_page(cfg.page, cfg.out.c_str()); break;
         case Config::Win: ok = a.shot_win(cfg.level, cfg.out.c_str()); break;
         case Config::Pause: ok = a.shot_pause(cfg.level, cfg.out.c_str()); break;
         case Config::Roll: ok = a.shot_roll(cfg.level, cfg.dir, cfg.out.c_str()); break;
@@ -91,6 +93,11 @@ int main(int argc, char** argv) {
             } else if (arg == "--shot-menu") {
                 need(1);
                 cfg.mode = Config::Menu;
+                cfg.out = argv[++i];
+            } else if (arg == "--shot-menu-page") {
+                need(2);
+                cfg.mode = Config::MenuPage;
+                cfg.page = std::stoi(argv[++i]) - 1;
                 cfg.out = argv[++i];
             } else if (arg == "--shot-win") {
                 need(2);

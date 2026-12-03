@@ -26,6 +26,7 @@ public:
 
     bool shot_level(int index, const char* path);
     bool shot_menu(const char* path);
+    bool shot_menu_page(int page, const char* path);
     bool shot_win(int index, const char* path);
     bool shot_pause(int index, const char* path);
     bool shot_roll(int index, int dir, const char* path);
@@ -47,6 +48,10 @@ private:
 
     core::Rect card_rect(int index) const;
     float card_top() const;
+    int page_count() const;
+    void goto_page(int page);
+
+    static constexpr int kPageSize = 8;
 
     std::vector<game::Level> levels_;
     std::vector<std::wstring> names_;
@@ -62,6 +67,7 @@ private:
 
     Screen screen_ = Screen::Levels;
     int current_ = -1;
+    int level_page_ = 0;
     bool paused_ = false;
     float time_ = 0.0f;
 
