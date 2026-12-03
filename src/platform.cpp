@@ -146,7 +146,10 @@ float text_width(float size, int weight, const std::wstring& text) {
 
 float line_height(float size) { return std::floor(size * 1.32f); }
 
-bool save_png(const char* path) { return savepng(nullptr, path) == 0; }
+bool save_png(const char* path) {
+    std::wstring w = to_wide(path);
+    return savepng(nullptr, w.c_str()) == 0;
+}
 
 std::string exe_dir() {
     wchar_t buf[MAX_PATH * 2];

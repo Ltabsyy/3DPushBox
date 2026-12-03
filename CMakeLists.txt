@@ -24,7 +24,7 @@ set(APP_SOURCES
     src/ui.cpp
 )
 
-set(EGE_LIBS graphics gdiplus gdi32 imm32 msimg32 ole32 oleaut32 winmm uuid)
+set(EGE_LIBS graphics gdiplus gdi32 imm32 msimg32 ole32 oleaut32 winmm uuid shell32)
 
 # 正常游戏（Windows 子系统，无控制台）
 add_executable(3dpushbox WIN32 ${APP_SOURCES})

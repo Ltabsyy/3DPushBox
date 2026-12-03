@@ -6,14 +6,39 @@
 #include <cstdlib>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 #include <windows.h>
+#include <shellapi.h>
 
 namespace {
 
+std::string wide_to_utf8(const wchar_t* s) {
+    int need = WideCharToMultiByte(CP_UTF8, 0, s, -1, nullptr, 0, nullptr, nullptr);
+    if (need <= 1) return {};
+    std::string out(size_t(need), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, s, -1, out.data(), need, nullptr, nullptr);
+    out.resize(size_t(need - 1));
+    return out;
+}
+
+std::vector<std::string> command_line_args() {
+    std::vector<std::string> out;
+    int n = 0;
+    LPWSTR* w = CommandLineToArgvW(GetCommandLineW(), &n);
+    if (!w) return out;
+    for (int i = 0; i < n; ++i) out.push_back(wide_to_utf8(w[i]));
+    LocalFree(w);
+    return out;
+}
+
 bool is_dir(const std::string& p) {
     std::error_code ec;
-    return std::filesystem::is_directory(p, ec);
+    try {
+        return std::filesystem::is_directory(std::filesystem::u8path(p), ec);
+    } catch (...) {
+        return false;
+    }
 }
 
 std::string find_levels_dir() {
@@ -69,9 +94,15 @@ int run_app(const Config& cfg, bool gui) {
 
 }  // namespace
 
-int main(int argc, char** argv) {
+int main(int, char**) {
     Config cfg;
     cfg.levels_dir = find_levels_dir();
+
+    std::vector<std::string> args = command_line_args();
+    std::vector<char*> argv;
+    argv.reserve(args.size());
+    for (auto& s : args) argv.push_back(s.data());
+    const int argc = int(argv.size());
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];

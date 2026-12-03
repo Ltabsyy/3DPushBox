@@ -96,7 +96,7 @@ bool Level::validate(std::string* error) const {
 }
 
 bool load_level_file(const std::string& path, Level* out, std::string* error) {
-    std::ifstream f(path);
+    std::ifstream f(std::filesystem::u8path(path));
     if (!f) {
         if (error) *error = "无法打开关卡: " + path;
         return false;
@@ -259,7 +259,7 @@ bool load_level_file(const std::string& path, Level* out, std::string* error) {
         if (error) *error = path + ": 缺少 grid";
         return false;
     }
-    if (lv.name.empty()) lv.name = std::filesystem::path(path).stem().string();
+    if (lv.name.empty()) lv.name = std::filesystem::u8path(path).stem().u8string();
 
     lv.bridge_at.assign(size_t(lv.w) * size_t(lv.h), -1);
     for (size_t i = 0; i < lv.bridges.size(); ++i) {
@@ -303,7 +303,7 @@ std::vector<Level> load_levels_dir(const std::string& dir, std::string* error) {
     std::vector<Level> levels;
     namespace fs = std::filesystem;
     std::error_code ec;
-    fs::path d(dir);
+    fs::path d = fs::u8path(dir);
     if (!fs::is_directory(d, ec)) {
         if (error) *error = "关卡目录不存在: " + dir;
         return levels;
@@ -313,12 +313,14 @@ std::vector<Level> load_levels_dir(const std::string& dir, std::string* error) {
         if (!e.is_regular_file()) continue;
         if (e.path().extension() == ".txt") files.push_back(e.path());
     }
-    std::sort(files.begin(), files.end());
+    std::sort(files.begin(), files.end(), [](const fs::path& a, const fs::path& b) {
+        return a.filename().u8string() < b.filename().u8string();
+    });
     std::string first_error;
     for (auto& p : files) {
         Level lv;
         std::string err;
-        if (load_level_file(p.string(), &lv, &err))
+        if (load_level_file(p.u8string(), &lv, &err))
             levels.push_back(std::move(lv));
         else if (first_error.empty())
             first_error = err;
