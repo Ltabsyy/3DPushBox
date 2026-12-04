@@ -140,11 +140,11 @@ void SceneRenderer::render(core::Framebuffer& fb, const game::Level& lv, const g
     r_.begin(fb, atlas_, cam_);
 
     draw_floor(lv, g);
+    draw_bridges(lv, g);
+    draw_shadow(lv, g);
     draw_goal(lv);
     draw_specials(lv, g);
-    draw_bridges(lv, g);
     draw_buttons(lv, g);
-    draw_shadow(lv, g);
     draw_box(lv, g);
 }
 
@@ -384,34 +384,72 @@ void SceneRenderer::draw_box(const game::Level& lv, const game::Game& g) {
     draw_block(g, g.sim.block, g.phase == game::Phase::Rolling, zoff, 1.0f, false);
 }
 
+struct ShadowP2 {
+    float x, y;
+};
+
+float shadow_cross(const ShadowP2& o, const ShadowP2& a, const ShadowP2& b) {
+    return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+}
+
+std::vector<ShadowP2> shadow_hull(std::vector<ShadowP2> p) {
+    std::sort(p.begin(), p.end(), [](const ShadowP2& a, const ShadowP2& b) {
+        return a.x < b.x || (a.x == b.x && a.y < b.y);
+    });
+    p.erase(std::unique(p.begin(), p.end(), [](const ShadowP2& a, const ShadowP2& b) {
+                return a.x == b.x && a.y == b.y;
+            }),
+            p.end());
+    if (p.size() <= 2) return p;
+    std::vector<ShadowP2> h(2 * p.size());
+    size_t k = 0;
+    for (const auto& q : p) {
+        while (k >= 2 && shadow_cross(h[k - 2], h[k - 1], q) <= 0.0f) --k;
+        h[k++] = q;
+    }
+    const size_t lower = k + 1;
+    for (size_t i = p.size() - 1; i-- > 0;) {
+        const ShadowP2& q = p[i];
+        while (k >= lower && shadow_cross(h[k - 2], h[k - 1], q) <= 0.0f) --k;
+        h[k++] = q;
+    }
+    h.resize(k - 1);
+    return h;
+}
+
 void SceneRenderer::shadow_block(const game::Game& g, const game::Block& b, bool use_roll,
-                                 float alpha, float margin) {
-    float minx = 1e9f, maxx = -1e9f, miny = 1e9f, maxy = -1e9f;
+                                 float alpha) {
+    std::vector<ShadowP2> pts;
+    pts.reserve(8);
     for (int i = 0; i <= 1; ++i)
-        for (int j = 0; j <= 1; ++j) {
-            core::Vec3 p{float(b.x + i * b.dx), float(b.y + j * b.dy), 0.0f};
-            if (use_roll) {
-                core::Vec3 rel = p - g.roll_pivot;
-                float along = core::dot(rel, g.roll_axis);
-                core::Vec3 perp = rel - g.roll_axis * along;
-                perp.z = 0;
-                float a = g.roll_angle();
-                float ca = std::cos(a), sa = std::sin(a);
-                p = g.roll_pivot + g.roll_axis * (along * ca + rel.z * sa) + perp +
-                    core::Vec3{0, 0, -along * sa + rel.z * ca};
+        for (int j = 0; j <= 1; ++j)
+            for (int k = 0; k <= 1; ++k) {
+                core::Vec3 p{float(b.x + i * b.dx), float(b.y + j * b.dy),
+                             k ? float(b.dz) : 0.0f};
+                if (use_roll) {
+                    core::Vec3 rel = p - g.roll_pivot;
+                    float along = core::dot(rel, g.roll_axis);
+                    core::Vec3 perp = rel - g.roll_axis * along;
+                    perp.z = 0;
+                    float a = g.roll_angle();
+                    float ca = std::cos(a), sa = std::sin(a);
+                    p = g.roll_pivot + g.roll_axis * (along * ca + rel.z * sa) + perp +
+                        core::Vec3{0, 0, -along * sa + rel.z * ca};
+                }
+                // 平行光从画面后左上方照来：把方块 8 个角沿光线投到地面。
+                p.z = std::max(0.0f, p.z);
+                pts.push_back({p.x + p.z * 0.42f, p.y + p.z * 0.14f});
             }
-            minx = std::min(minx, p.x);
-            maxx = std::max(maxx, p.x);
-            miny = std::min(miny, p.y);
-            maxy = std::max(maxy, p.y);
-        }
-    // 光源在画面后左上方，影子落在方块右上方。
-    const float ox = 0.46f, oy = 0.00f;
-    core::Vec3 q[4] = {{minx - margin + ox, miny - margin + oy, 0.02f},
-                       {maxx + margin + ox, miny - margin + oy, 0.02f},
-                       {maxx + margin + ox, maxy + margin + oy, 0.02f},
-                       {minx - margin + ox, maxy + margin + oy, 0.02f}};
-    quad_uv(r_, q, 0, alpha, 2);
+
+    std::vector<ShadowP2> hull = shadow_hull(std::move(pts));
+    if (hull.size() < 3) return;
+    for (size_t i = 1; i + 1 < hull.size(); ++i) {
+        core::Vec3 q[4] = {{hull[0].x, hull[0].y, 0.02f},
+                           {hull[i].x, hull[i].y, 0.02f},
+                           {hull[i + 1].x, hull[i + 1].y, 0.02f},
+                           {hull[i + 1].x, hull[i + 1].y, 0.02f}};
+        quad_uv(r_, q, 0, alpha, 3);
+    }
 }
 
 void SceneRenderer::draw_shadow(const game::Level& lv, const game::Game& g) {
@@ -424,7 +462,7 @@ void SceneRenderer::draw_shadow(const game::Level& lv, const game::Game& g) {
             float alpha = (i == g.sim.active) ? 0.78f : 0.62f;
             if (g.phase == game::Phase::Falling && i == g.sim.active)
                 alpha *= core::clampf(1.0f + g.fall_z * 0.45f, 0.15f, 1.0f);
-            shadow_block(g, b, moving, alpha, 0.38f);
+            shadow_block(g, b, moving, alpha);
         }
         return;
     }
@@ -435,7 +473,7 @@ void SceneRenderer::draw_shadow(const game::Level& lv, const game::Game& g) {
         zoff = g.win_sink();
     float alpha = 0.82f;
     if (zoff < 0.0f) alpha = core::clampf(1.0f + zoff * 0.45f, 0.12f, 1.0f) * 0.82f;
-    shadow_block(g, g.sim.block, g.phase == game::Phase::Rolling, alpha, 0.55f);
+    shadow_block(g, g.sim.block, g.phase == game::Phase::Rolling, alpha);
 }
 
 }  // namespace render

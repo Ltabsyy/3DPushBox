@@ -131,12 +131,12 @@ void build_block(Atlas& a) {
             float rust = smooth(0.55f, 0.80f, rust_n);
             rust = std::max(rust, smooth(0.60f, 0.84f, patch) * 0.58f);
             float rust_tone = noise2(x / 5, y / 5, 41);
-            float rr = 76.0f + rust_tone * 38.0f;
-            float rg = 34.0f + rust_tone * 21.0f;
-            float rb = 17.0f + rust_tone * 11.0f;
-            r = mixf(r, rr, rust * 0.92f);
-            g = mixf(g, rg, rust * 0.92f);
-            b = mixf(b, rb, rust * 0.92f);
+            float rr = 60.0f + rust_tone * 26.0f;
+            float rg = 26.0f + rust_tone * 14.0f;
+            float rb = 14.0f + rust_tone * 7.0f;
+            r = mixf(r, rr, rust * 0.86f);
+            g = mixf(g, rg, rust * 0.86f);
+            b = mixf(b, rb, rust * 0.86f);
 
             // 稀疏的暗孔，不做高亮噪点，避免滚动时闪出黄色碎斑。
             if (noise2(x, y, 44) > 0.988f) {
@@ -234,11 +234,11 @@ void build_block_bottom(Atlas& a) {
         for (int x = 0; x < kTile; ++x) {
             int d = std::min(std::min(x, kTile - 1 - x), std::min(y, kTile - 1 - y));
             float n = noise2(x / 2, y / 2, 34) * 0.55f + noise2(x, y, 35) * 0.45f;
-            float base = 42.0f + n * 22.0f;
-            float rust = (noise2(x / 7, y / 6, 46) > 0.57f) ? 1.0f : 0.0f;
-            float r = base * (1.0f + rust * 0.9f);
-            float g = base * (0.78f + rust * 0.30f);
-            float b = base * (0.58f + rust * 0.12f);
+            float base = 28.0f + n * 12.0f;
+            float rust = (noise2(x / 8, y / 7, 46) > 0.62f) ? 1.0f : 0.0f;
+            float r = base * (1.0f + rust * 0.52f);
+            float g = base * (0.76f + rust * 0.18f);
+            float b = base * (0.58f + rust * 0.08f);
             float k = d < 3 ? 0.6f : (d < 7 ? 0.82f : 1.0f);
             put(a, TEX_BLOCK_BOTTOM, x, y,
                 core::rgba(int(r * k), int(g * k), int(b * k)));

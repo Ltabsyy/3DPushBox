@@ -142,6 +142,15 @@ void Rasterizer::tri(const ScreenVert& a0, const ScreenVert& b0, const ScreenVer
                                                 int(core::green(d) * (1 - al)),
                                                 int(core::blue(d) * (1 - al)));
                         }
+                    } else if (mode == 3) {
+                        // 物理投影阴影：只画在已经写入深度的地板/桥面上，虚空处被裁掉。
+                        if (zrow[x] > 0.0f) {
+                            float al = 0.55f * shade;
+                            uint32_t d = row[x];
+                            row[x] = core::rgba(int(core::red(d) * (1 - al)),
+                                                int(core::green(d) * (1 - al)),
+                                                int(core::blue(d) * (1 - al)));
+                        }
                     } else {
                         row[x] = core::shade(atlas_->sample(tex, u, v), shade);
                         zrow[x] = iz;

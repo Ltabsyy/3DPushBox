@@ -29,8 +29,7 @@ private:
     void draw_block(const game::Game& g, const game::Block& b, bool use_roll, float zoff,
                     float tint, bool active_marker);
     void draw_shadow(const game::Level& lv, const game::Game& g);
-    void shadow_block(const game::Game& g, const game::Block& b, bool use_roll, float alpha,
-                      float margin);
+    void shadow_block(const game::Game& g, const game::Block& b, bool use_roll, float alpha);
     bool floor_at(const game::Level& lv, const game::Game& g, int x, int y) const;
 
     Atlas atlas_;
