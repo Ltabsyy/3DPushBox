@@ -417,10 +417,32 @@ std::vector<ShadowP2> shadow_hull(std::vector<ShadowP2> p) {
     return h;
 }
 
+std::vector<ShadowP2> shadow_expand(const std::vector<ShadowP2>& h, float amount) {
+    if (h.empty()) return h;
+    ShadowP2 c{0, 0};
+    for (const auto& p : h) {
+        c.x += p.x;
+        c.y += p.y;
+    }
+    c.x /= float(h.size());
+    c.y /= float(h.size());
+    std::vector<ShadowP2> out = h;
+    for (auto& p : out) {
+        float dx = p.x - c.x, dy = p.y - c.y;
+        float len = std::sqrt(dx * dx + dy * dy);
+        if (len > 1e-5f) {
+            p.x += dx / len * amount;
+            p.y += dy / len * amount;
+        }
+    }
+    return out;
+}
+
 void SceneRenderer::shadow_block(const game::Game& g, const game::Block& b, bool use_roll,
                                  float alpha) {
-    std::vector<ShadowP2> pts;
-    pts.reserve(8);
+    std::vector<ShadowP2> all_pts, base_pts;
+    all_pts.reserve(8);
+    base_pts.reserve(4);
     for (int i = 0; i <= 1; ++i)
         for (int j = 0; j <= 1; ++j)
             for (int k = 0; k <= 1; ++k) {
@@ -438,18 +460,32 @@ void SceneRenderer::shadow_block(const game::Game& g, const game::Block& b, bool
                 }
                 // 平行光从画面后左上方照来：把方块 8 个角沿光线投到地面。
                 p.z = std::max(0.0f, p.z);
-                pts.push_back({p.x + p.z * 0.42f, p.y + p.z * 0.14f});
+                ShadowP2 sp{p.x + p.z * 0.42f, p.y + p.z * 0.14f};
+                all_pts.push_back(sp);
+                if (k == 0) base_pts.push_back(sp);
             }
 
-    std::vector<ShadowP2> hull = shadow_hull(std::move(pts));
-    if (hull.size() < 3) return;
-    for (size_t i = 1; i + 1 < hull.size(); ++i) {
-        core::Vec3 q[4] = {{hull[0].x, hull[0].y, 0.02f},
-                           {hull[i].x, hull[i].y, 0.02f},
-                           {hull[i + 1].x, hull[i + 1].y, 0.02f},
-                           {hull[i + 1].x, hull[i + 1].y, 0.02f}};
-        quad_uv(r_, q, 0, alpha, 3);
-    }
+    std::vector<ShadowP2> full = shadow_hull(std::move(all_pts));
+    std::vector<ShadowP2> base = shadow_hull(std::move(base_pts));
+    if (full.size() < 3) return;
+
+    auto draw_hull = [&](const std::vector<ShadowP2>& h, float shade) {
+        if (h.size() < 3) return;
+        for (size_t i = 1; i + 1 < h.size(); ++i) {
+            core::Vec3 q[4] = {{h[0].x, h[0].y, 0.02f},
+                               {h[i].x, h[i].y, 0.02f},
+                               {h[i + 1].x, h[i + 1].y, 0.02f},
+                               {h[i + 1].x, h[i + 1].y, 0.02f}};
+            quad_uv(r_, q, 0, shade, 3);
+        }
+    };
+
+    // 两层向外扩散的淡影，制造边缘羽化；远端（投影方向）自然变虚。
+    draw_hull(shadow_expand(full, 0.16f), alpha * 0.16f);
+    draw_hull(shadow_expand(full, 0.07f), alpha * 0.26f);
+    draw_hull(full, alpha * 0.55f);
+    // 接触面更实一点，让方块底部和影子连起来。
+    draw_hull(base, alpha * 0.22f);
 }
 
 void SceneRenderer::draw_shadow(const game::Level& lv, const game::Game& g) {
