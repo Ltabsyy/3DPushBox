@@ -163,7 +163,7 @@ bool SceneRenderer::floor_at(const game::Level& lv, const game::Game& g, int x, 
 }
 
 void SceneRenderer::draw_floor(const game::Level& lv, const game::Game& g) {
-    const float bottom = -0.85f;
+    const float bottom = -0.17f;
     for (int y = 0; y < lv.h; ++y) {
         for (int x = 0; x < lv.w; ++x) {
             game::Cell c = lv.at(x, y);
@@ -405,11 +405,13 @@ void SceneRenderer::shadow_block(const game::Game& g, const game::Block& b, bool
             miny = std::min(miny, p.y);
             maxy = std::max(maxy, p.y);
         }
-    core::Vec3 q[4] = {{minx - margin, miny - margin, 0.02f},
-                       {maxx + margin, miny - margin, 0.02f},
-                       {maxx + margin, maxy + margin, 0.02f},
-                       {minx - margin, maxy + margin, 0.02f}};
-    quad_uv(r_, q, 0, alpha, 1);
+    // 光源在画面后左上方，影子落在方块右上方。
+    const float ox = 0.46f, oy = 0.00f;
+    core::Vec3 q[4] = {{minx - margin + ox, miny - margin + oy, 0.02f},
+                       {maxx + margin + ox, miny - margin + oy, 0.02f},
+                       {maxx + margin + ox, maxy + margin + oy, 0.02f},
+                       {minx - margin + ox, maxy + margin + oy, 0.02f}};
+    quad_uv(r_, q, 0, alpha, 2);
 }
 
 void SceneRenderer::draw_shadow(const game::Level& lv, const game::Game& g) {
@@ -419,10 +421,10 @@ void SceneRenderer::draw_shadow(const game::Level& lv, const game::Game& g) {
             game::Block b{g.sim.small[i].x, g.sim.small[i].y, 1, 1, 1};
             bool moving = g.phase == game::Phase::Rolling && g.rolling_small &&
                           g.roll_small == i;
-            float alpha = (i == g.sim.active) ? 1.0f : 0.82f;
+            float alpha = (i == g.sim.active) ? 0.78f : 0.62f;
             if (g.phase == game::Phase::Falling && i == g.sim.active)
                 alpha *= core::clampf(1.0f + g.fall_z * 0.45f, 0.15f, 1.0f);
-            shadow_block(g, b, moving, alpha, 0.55f);
+            shadow_block(g, b, moving, alpha, 0.38f);
         }
         return;
     }
@@ -431,9 +433,9 @@ void SceneRenderer::draw_shadow(const game::Level& lv, const game::Game& g) {
     if (g.phase == game::Phase::Falling) zoff = g.fall_z;
     else if (g.phase == game::Phase::Winning || g.phase == game::Phase::Complete)
         zoff = g.win_sink();
-    float alpha = 1.0f;
-    if (zoff < 0.0f) alpha = core::clampf(1.0f + zoff * 0.45f, 0.15f, 1.0f);
-    shadow_block(g, g.sim.block, g.phase == game::Phase::Rolling, alpha, 0.80f);
+    float alpha = 0.82f;
+    if (zoff < 0.0f) alpha = core::clampf(1.0f + zoff * 0.45f, 0.12f, 1.0f) * 0.82f;
+    shadow_block(g, g.sim.block, g.phase == game::Phase::Rolling, alpha, 0.55f);
 }
 
 }  // namespace render

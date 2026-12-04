@@ -131,6 +131,17 @@ void Rasterizer::tri(const ScreenVert& a0, const ScreenVert& b0, const ScreenVer
                                                 int(core::green(d) * (1 - al)),
                                                 int(core::blue(d) * (1 - al)));
                         }
+                    } else if (mode == 2) {
+                        // 方形软阴影：边缘 22% 内羽化，内部基本均匀，像平行光投下的影子。
+                        float edge = std::min(std::min(u, 1.0f - u), std::min(v, 1.0f - v));
+                        float s = core::clampf(edge / 0.22f, 0.0f, 1.0f);
+                        float al = 0.58f * shade * (s * s * (3.0f - 2.0f * s));
+                        if (al > 0.003f) {
+                            uint32_t d = row[x];
+                            row[x] = core::rgba(int(core::red(d) * (1 - al)),
+                                                int(core::green(d) * (1 - al)),
+                                                int(core::blue(d) * (1 - al)));
+                        }
                     } else {
                         row[x] = core::shade(atlas_->sample(tex, u, v), shade);
                         zrow[x] = iz;

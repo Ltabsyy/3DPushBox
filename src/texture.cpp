@@ -48,13 +48,13 @@ void build_stone(Atlas& a) {
         for (int x = 0; x < kTile; ++x) {
             int d = std::min(std::min(x, kTile - 1 - x), std::min(y, kTile - 1 - y));
             float n = noise2(x, y, 11) * 0.55f + noise2(x / 3, y / 3, 12) * 0.45f;
-            float base = 104.0f + n * 26.0f;
+            float base = 116.0f + n * 26.0f;
             float k = 1.0f;
             bevel(x, y, d, k);
             base *= k;
             if (d < 4) base *= 0.82f;
             if (noise2(x, y, 13) > 0.988f) base *= 0.8f;
-            put(a, TEX_STONE, x, y, core::rgba(int(base), int(base + 3), int(base + 9)));
+            put(a, TEX_STONE, x, y, core::rgba(int(base), int(base + 2), int(base + 5)));
         }
 }
 
@@ -78,24 +78,81 @@ void build_wood(Atlas& a) {
         }
 }
 
+void blur_tile(Atlas& a, int tex, int radius) {
+    if (radius <= 0) return;
+    const int ox = (tex & 3) * kTile, oy = (tex >> 2) * kTile;
+    std::vector<uint32_t> src(size_t(kTile) * kTile);
+    for (int y = 0; y < kTile; ++y)
+        for (int x = 0; x < kTile; ++x)
+            src[size_t(y) * kTile + x] = a.px[size_t(oy + y) * kAtlasSize + ox + x];
+    for (int y = 0; y < kTile; ++y)
+        for (int x = 0; x < kTile; ++x) {
+            int rr = 0, gg = 0, bb = 0, n = 0;
+            for (int dy = -radius; dy <= radius; ++dy)
+                for (int dx = -radius; dx <= radius; ++dx) {
+                    int sx = std::min(std::max(x + dx, 0), kTile - 1);
+                    int sy = std::min(std::max(y + dy, 0), kTile - 1);
+                    uint32_t c = src[size_t(sy) * kTile + sx];
+                    rr += int(core::red(c));
+                    gg += int(core::green(c));
+                    bb += int(core::blue(c));
+                    ++n;
+                }
+            put(a, tex, x, y, core::rgba(rr / n, gg / n, bb / n));
+        }
+}
+
 void build_block(Atlas& a) {
+    auto mixf = [](float x, float y, float t) { return x + (y - x) * t; };
+    auto smooth = [](float a0, float b0, float x) {
+        float t = core::clampf((x - a0) / (b0 - a0), 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
+    };
     for (int y = 0; y < kTile; ++y)
         for (int x = 0; x < kTile; ++x) {
             int d = std::min(std::min(x, kTile - 1 - x), std::min(y, kTile - 1 - y));
-            float n = noise2(x, y, 31) * 0.6f + noise2(x / 4, y / 4, 32) * 0.4f;
-            float base = 198.0f + n * 16.0f;
-            float r = base, g = base * 0.90f, b = base * 0.70f;
-            if (d < 5) {
-                r = 142; g = 112; b = 74;
-            } else if (d < 8) {
-                r += 16; g += 12; b += 6;
-            } else {
-                if (y < 16) { float e = (16 - y) * 1.6f; r -= e; g -= e; b -= e * 0.7f; }
-                if (x < 16) { float e = (16 - x) * 1.6f; r -= e; g -= e; b -= e * 0.7f; }
-                if (y > kTile - 18) { float e = (y - (kTile - 18)) * 2.2f; r -= e; g -= e; b -= e * 0.8f; }
-                if (x > kTile - 18) { float e = (x - (kTile - 18)) * 2.2f; r -= e; g -= e; b -= e * 0.8f; }
-                if (noise2(x, y, 33) > 0.99f) { r *= 0.9f; g *= 0.9f; b *= 0.9f; }
+            float fine = noise2(x, y, 31);
+            float mid = noise2(x / 3, y / 3, 32);
+            float broad = noise2(x / 10, y / 10, 33);
+            float base = 52.0f + (fine * 0.30f + mid * 0.42f + broad * 0.28f) * 22.0f;
+
+            // 铸铁底色：偏冷的深灰，夹少量蓝黑氧化斑。
+            float r = base * 1.08f, g = base * 0.98f, b = base * 0.90f;
+            float oxide = smooth(0.56f, 0.86f, noise2(x / 12 + 40, y / 9 + 3, 34) * 0.68f +
+                                                  noise2(x / 4, y / 4, 35) * 0.32f);
+            r = mixf(r, 39.0f, oxide * 0.75f);
+            g = mixf(g, 43.0f, oxide * 0.75f);
+            b = mixf(b, 51.0f, oxide * 0.75f);
+
+            // 大块锈斑：尽量使用低频、低对比的噪声，翻滚时图案翻转不明显。
+            float rust_n = noise2(x / 13, y / 9, 36) * 0.62f + noise2(x / 5, y / 4, 37) * 0.26f +
+                           noise2(x / 2, y / 2, 38) * 0.12f;
+            float patch = noise2(x / 8, y / 15, 39) * 0.72f + noise2(x / 4, y / 10, 40) * 0.28f;
+            float rust = smooth(0.55f, 0.80f, rust_n);
+            rust = std::max(rust, smooth(0.60f, 0.84f, patch) * 0.58f);
+            float rust_tone = noise2(x / 5, y / 5, 41);
+            float rr = 76.0f + rust_tone * 38.0f;
+            float rg = 34.0f + rust_tone * 21.0f;
+            float rb = 17.0f + rust_tone * 11.0f;
+            r = mixf(r, rr, rust * 0.92f);
+            g = mixf(g, rg, rust * 0.92f);
+            b = mixf(b, rb, rust * 0.92f);
+
+            // 稀疏的暗孔，不做高亮噪点，避免滚动时闪出黄色碎斑。
+            if (noise2(x, y, 44) > 0.988f) {
+                r *= 0.74f;
+                g *= 0.72f;
+                b *= 0.70f;
             }
+
+            // 均匀的深色磨损边，不保留会随翻转改变方向的斜向高光。
+            float k = 1.0f;
+            if (d < 3) k *= 0.48f;
+            else if (d < 8) k *= 0.72f + (8 - d) * 0.035f;
+
+            r = core::clampf(r * k, 0, 255);
+            g = core::clampf(g * k, 0, 255);
+            b = core::clampf(b * k, 0, 255);
             put(a, TEX_BLOCK, x, y, core::rgba(int(r), int(g), int(b)));
         }
 }
@@ -175,10 +232,16 @@ void build_rim(Atlas& a) {
 void build_block_bottom(Atlas& a) {
     for (int y = 0; y < kTile; ++y)
         for (int x = 0; x < kTile; ++x) {
-            float n = noise2(x / 2, y / 2, 34) * 0.18f + noise2(x, y, 35) * 0.08f;
-            float base = 96.0f + n * 26.0f;
+            int d = std::min(std::min(x, kTile - 1 - x), std::min(y, kTile - 1 - y));
+            float n = noise2(x / 2, y / 2, 34) * 0.55f + noise2(x, y, 35) * 0.45f;
+            float base = 42.0f + n * 22.0f;
+            float rust = (noise2(x / 7, y / 6, 46) > 0.57f) ? 1.0f : 0.0f;
+            float r = base * (1.0f + rust * 0.9f);
+            float g = base * (0.78f + rust * 0.30f);
+            float b = base * (0.58f + rust * 0.12f);
+            float k = d < 3 ? 0.6f : (d < 7 ? 0.82f : 1.0f);
             put(a, TEX_BLOCK_BOTTOM, x, y,
-                core::rgba(int(base), int(base * 0.84f), int(base * 0.62f)));
+                core::rgba(int(r * k), int(g * k), int(b * k)));
         }
 }
 
@@ -247,6 +310,7 @@ void Atlas::build() {
     build_stone(*this);
     build_wood(*this);
     build_block(*this);
+    blur_tile(*this, TEX_BLOCK, 3);
     build_pit(*this);
     build_button(*this, TEX_BTN_ROUND, false, false);
     build_button(*this, TEX_BTN_X, true, false);
@@ -258,6 +322,7 @@ void Atlas::build() {
     build_split(*this);
     build_spawn(*this);
     build_block_bottom(*this);
+    blur_tile(*this, TEX_BLOCK_BOTTOM, 1);
 }
 
 }  // namespace render
