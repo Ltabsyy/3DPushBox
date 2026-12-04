@@ -20,9 +20,14 @@ Hit hit_test(const Context& c, const core::Rect& r) {
 
 void card(Context& c, const core::Rect& r, float radius, bool hovered) {
     auto* g = c.r;
-    g->fill_round_rect(r.moved(0, 4), radius, core::rgba(0, 0, 0), 0.22f);
-    g->fill_round_rect(r, radius, hovered ? c.theme.card_hover : c.theme.card, 1.0f);
-    g->stroke_round_rect(r, radius, 1.0f, c.theme.border, hovered ? 0.95f : 0.7f);
+    g->fill_round_rect(r.moved(0, 5), radius, core::rgba(0, 0, 0), 0.34f);
+    g->fill_round_rect(r, radius, hovered ? c.theme.card_hover : c.theme.card,
+                       hovered ? 0.94f : 0.88f);
+    g->stroke_round_rect(r, radius, 1.0f, c.theme.border, hovered ? 1.0f : 0.72f);
+    if (hovered) {
+        g->fill_round_rect({r.x + 1.0f, r.y + 18.0f, 3.0f, r.h - 36.0f}, 1.5f,
+                           c.theme.accent, 0.9f);
+    }
 }
 
 void button(Context& c, const core::Rect& r, const std::wstring& label_text, bool primary,
@@ -64,7 +69,7 @@ void label_center(Context& c, const std::wstring& text, const core::Rect& r, flo
 }
 
 void dim(Context& c, float a) {
-    c.r->fill_rect({0, 0, float(c.r->fb()->w), float(c.r->fb()->h)}, core::rgba(4, 7, 12), a);
+    c.r->fill_rect({0, 0, float(c.r->fb()->w), float(c.r->fb()->h)}, core::rgba(5, 1, 2), a);
 }
 
 }  // namespace ui

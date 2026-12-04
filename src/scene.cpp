@@ -13,6 +13,39 @@ inline float cell_noise(int x, int y) {
     return float((h ^ (h >> 16)) & 255) / 255.0f;
 }
 
+inline float hash01(int x, int y) {
+    uint32_t h = uint32_t(x) * 374761393u + uint32_t(y) * 668265263u + 0x9E3779B9u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return float((h ^ (h >> 16)) & 0xFFFFFF) / float(0xFFFFFF);
+}
+
+inline float smoothstep01(float a, float b, float x) {
+    float t = core::clampf((x - a) / (b - a), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+float value_noise(float x, float y) {
+    int xi = int(std::floor(x)), yi = int(std::floor(y));
+    float tx = x - float(xi), ty = y - float(yi);
+    tx = tx * tx * (3.0f - 2.0f * tx);
+    ty = ty * ty * (3.0f - 2.0f * ty);
+    float a = hash01(xi, yi), b = hash01(xi + 1, yi);
+    float c = hash01(xi, yi + 1), d = hash01(xi + 1, yi + 1);
+    return (a + (b - a) * tx) + ((c + (d - c) * tx) - (a + (b - a) * tx)) * ty;
+}
+
+float fbm(float x, float y, int octaves) {
+    float sum = 0.0f, amp = 0.5f, norm = 0.0f;
+    for (int i = 0; i < octaves; ++i) {
+        sum += value_noise(x, y) * amp;
+        norm += amp;
+        x = x * 2.03f + 17.1f;
+        y = y * 2.01f - 9.7f;
+        amp *= 0.5f;
+    }
+    return sum / std::max(norm, 1e-5f);
+}
+
 void quad_uv(Rasterizer& r, const core::Vec3 p[4], int tex, float shade, int mode = 0) {
     const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
     r.quad(p, uv, tex, shade, mode);
@@ -25,21 +58,58 @@ void SceneRenderer::build_background(int w, int h) {
     bg_w_ = w;
     bg_h_ = h;
     bg_.resize(size_t(w) * size_t(h));
+    const float inv_w = 1.0f / float(std::max(1, w - 1));
+    const float inv_h = 1.0f / float(std::max(1, h - 1));
     for (int y = 0; y < h; ++y) {
-        float t = float(y) / float(std::max(1, h - 1));
-        float r = 9.0f + 11.0f * t, g = 13.0f + 14.0f * t, b = 23.0f + 20.0f * t;
+        float v = float(y) * inv_h;
         for (int x = 0; x < w; ++x) {
-            float dx = (float(x) - w * 0.5f) / (w * 0.60f);
-            float dy = (float(y) - h * 0.44f) / (h * 0.72f);
-            float glow = std::exp(-(dx * dx + dy * dy) * 2.0f);
-            float rr = r + glow * 18.0f, gg = g + glow * 28.0f, bb = b + glow * 52.0f;
-            float vx = std::fabs(float(x) / float(w) - 0.5f) * 2.0f;
-            float vy = std::fabs(float(y) / float(h) - 0.5f) * 2.0f;
-            float vig = 1.0f - 0.40f * std::pow(std::max(vx, vy), 2.4f);
+            float u = float(x) * inv_w;
+
+            // 两层低速噪声做域扭曲，形成缓慢翻滚的烟云；噪声只生成一次。
+            float n1 = fbm(u * 3.1f + 11.3f, v * 2.7f + 5.1f, 4);
+            float n2 = fbm(u * 6.7f - 4.7f, v * 5.3f + 9.2f, 3);
+            float wx = u + (n1 - 0.5f) * 0.20f + (n2 - 0.5f) * 0.055f;
+            float wy = v + (n2 - 0.5f) * 0.17f + (n1 - 0.5f) * 0.050f;
+
+            float dx = (wx - 0.49f) * 1.42f;
+            float dy = (wy - 0.47f) * 1.24f;
+            float d2 = dx * dx + dy * dy;
+            float smoke = 0.55f * n1 + 0.45f * n2;
+            float cloud = smoothstep01(0.28f, 0.80f, smoke);
+
+            // 中央一大团暗红光晕，叠一层更小的橙红热核。
+            float glow = std::exp(-d2 * 2.1f) * (0.62f + 0.38f * cloud);
+            float core = std::exp(-d2 * 7.0f) * (0.50f + 0.50f * cloud);
+            // 横向红色光带，模拟原版背景中部被照亮、上下压黑的感觉。
+            float band = std::exp(-std::pow((wy - 0.50f) / 0.30f, 2.0f)) *
+                         std::exp(-std::pow((wx - 0.50f) / 0.62f, 4.0f));
+            float upper = std::exp(-std::pow((wy - 0.24f) / 0.34f, 2.0f)) *
+                          std::exp(-std::pow((wx - 0.50f) / 0.58f, 4.0f));
+
+            float r = 3.0f + 100.0f * glow + 78.0f * core + 28.0f * band * cloud +
+                      18.0f * upper * cloud;
+            float g = 1.0f + 13.0f * glow + 26.0f * core + 7.0f * band * cloud +
+                      4.0f * upper * cloud;
+            float b = 2.0f + 6.0f * glow + 7.0f * core + 3.0f * band + 2.0f * upper;
+
+            // 暗部烟尘：低噪声区域压向纯黑，避免整屏均匀发红。
+            float dust = smoothstep01(0.18f, 0.62f, fbm(wx * 4.8f + 31.7f, wy * 4.1f - 12.4f, 3));
+            float dark = 0.38f + 0.62f * dust;
+            r *= dark;
+            g *= dark;
+            b *= dark;
+
+            float vx = std::fabs(u - 0.5f) * 2.0f;
+            float vy = std::fabs(v - 0.5f) * 2.0f;
+            float vig = 1.0f - 0.60f * std::pow(std::max(vx, vy), 2.2f);
+            float grain = (hash01(x, y) - 0.5f) * 2.0f;
+            r = r * vig + grain * 1.1f;
+            g = g * vig + grain * 0.35f;
+            b = b * vig + grain * 0.35f;
+
             bg_[size_t(y) * size_t(w) + size_t(x)] =
-                core::rgba(int(core::clampf(rr * vig, 0, 255)),
-                           int(core::clampf(gg * vig, 0, 255)),
-                           int(core::clampf(bb * vig, 0, 255)));
+                core::rgba(int(core::clampf(r, 0, 255)), int(core::clampf(g, 0, 255)),
+                           int(core::clampf(b, 0, 255)));
         }
     }
 }

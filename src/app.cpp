@@ -202,6 +202,9 @@ void App::render_levels() {
 
     if (pages > 1) {
         ui::Hit page_hit;
+        core::Rect page_box{float(w_) - 260, 64, 110, 44};
+        ui_r_.fill_round_rect(page_box, 9.0f, core::rgba(22, 7, 8), 0.55f);
+        ui_r_.stroke_round_rect(page_box, 9.0f, 1.0f, th.border, 0.55f);
         if (level_page_ > 0) {
             core::Rect prev{float(w_) - 320, 64, 50, 44};
             ui::button(ui_, prev, L"<", false, &page_hit, 24.0f);
@@ -209,7 +212,7 @@ void App::render_levels() {
         }
         std::wstring page_text = std::to_wstring(level_page_ + 1) + L" / " +
                                  std::to_wstring(pages);
-        ui::label_center(ui_, page_text, {float(w_) - 260, 64, 110, 44}, 22, th.muted, kSemi);
+        ui::label_center(ui_, page_text, page_box, 22, th.muted, kSemi);
         if (level_page_ + 1 < pages) {
             core::Rect next{float(w_) - 140, 64, 50, 44};
             ui::button(ui_, next, L">", false, &page_hit, 24.0f);
@@ -255,8 +258,8 @@ void App::render_play() {
     scene_.render(fb_, lv, game_);
 
     // 顶部信息栏
-    ui_r_.fill_rect({0, 0, float(w_), 112}, core::rgba(7, 10, 17), 0.55f);
-    ui_r_.fill_rect({0, 112, float(w_), 1}, core::rgba(255, 255, 255), 0.05f);
+    ui_r_.fill_rect({0, 0, float(w_), 112}, core::rgba(8, 2, 4), 0.65f);
+    ui_r_.fill_rect({0, 112, float(w_), 1}, core::rgba(255, 92, 52), 0.12f);
     ui::label(ui_, L"第 " + two_digits(current_ + 1) + L" 关", 30, 8, 28, th.muted, kSemi);
     ui::label(ui_, names_[size_t(current_)], 30, 36, 44, th.text, kSemi);
 
@@ -279,7 +282,7 @@ void App::render_play() {
     }
 
     // 底部提示
-    ui_r_.fill_rect({0, float(h_ - 70), float(w_), 70}, core::rgba(7, 10, 17), 0.5f);
+    ui_r_.fill_rect({0, float(h_ - 70), float(w_), 70}, core::rgba(8, 2, 4), 0.58f);
     ui::label(ui_, ellipsize(hints_[size_t(current_)], 26, kNormal, float(w_) - 800), 30,
               float(h_) - 51, 26, th.muted, kNormal);
     ui::label(ui_, L"方向键 / WASD 滚动 · 空格 切换分身 · R 重玩 · Esc 暂停", float(w_) - 730,
@@ -287,7 +290,7 @@ void App::render_play() {
 
     if (game_.death_msg > 0.0f) {
         float a = core::clampf(game_.death_msg, 0.0f, 1.0f);
-        uint32_t c = core::mix(core::rgba(24, 30, 44), core::rgba(255, 130, 110), a);
+        uint32_t c = core::mix(core::rgba(32, 5, 8), core::rgba(255, 130, 105), a);
         std::wstring msg = L"掉进虚空了…";
         float tw = platform::text_width(46, kSemi, msg);
         platform::draw_text((w_ - tw) * 0.5f, h_ * 0.36f, 46, kSemi, c, msg);

@@ -1,0 +1,28 @@
+Instructions
+
+The aim of the game is to get the block to fall into the sguare hole at the end of each stage. There are 33 stages to complete.
+
+To move the block around the world, use the left right up and down arrow keys.
+Be careful not to Fa1l off the edges - the leve1 will be restarted if this happens.
+
+Bridges and switches are located in many levels. The suitches are activated when they are pressed down by the block.
+You do not need to stay resting on the switch to keep bridges closed.
+
+There are two types of switches: 'Heavy'X-shaped ones and 'Soft'round ones
+Soft switches are activated when any part of your block presses it. Hard switches reguire much more pressure, so your block must be standing on its end to activate it.
+
+When activated, each switch may behave differently. Some will swap the bridges from open to closed to open each time it is used. Some will only ever make certain bridges open, and activating it again will not make it close.
+Green or red coloured squares wil1 flash to indicate which bridges are being operated.
+
+Orange tiles are more fragile than the rest of the land.
+If your block stands up vertically on an orange tile,the tile will give way and your block will fa1l.
+
+Finally there is a third type of switch shaped like this:()
+It teleports your block to different locations, splitting it into two smaller blocks at the same time. These can be contro1lled individually and wi11 rejoin into a norma1 block when both are placed next to each other.
+
+You can select which smal1 block to use at any time by pressing the spacebar.
+Sma11 blocks can stil1 operate soft switches, but they aren't big enough to activate heavy switches. A1so sma11 b1ocks cannot go through the exit hole - on1y a complete block can finish the stage.
+
+Remember the passcode for each stage.It is located in the top right corner.
+You can skip straight back to each stage later on by going to 'Load Stage' in the main menu and entering the 6 digit leve1 code.
+Enjoy!
