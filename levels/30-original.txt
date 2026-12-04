@@ -1,0 +1,22 @@
+name 原版 30
+hint Bloxorz 原版第 30 关
+grid 15 10
+###.....ww....#
+###.O..#####w.#
+###...######w..
+#######w..##...
+##S####ww#####.
+#..w###ww#####.
+wwww###..####..
+www.w.ww.w##..#
+.wwwwwwwwwww.##
+#w.www##wwww.##
+end
+bridge b10_3 10 3 10 3 active
+bridge b11_3 11 3 11 3 active
+bridge b14_7 14 7 14 7
+bridge b9_6 9 6 9 6
+bridge b12_6 12 6 12 6
+button x 1 5 b10_3:open b11_3:open
+button x 12 7 b14_7:toggle
+button x 14 2 b10_3:close b11_3:close b9_6:open b12_6:open

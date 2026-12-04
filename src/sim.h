@@ -5,6 +5,7 @@
 #include "level.h"
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace game {
@@ -83,8 +84,7 @@ inline void toggle_active(SimState& st) {
     if (st.form == Form::Split) st.active ^= 1;
 }
 
-// 求解/测试用的状态键（含桥展开/锁定状态）。
-uint64_t state_key(const Level& lv, const SimState& st);
-
+// 求解/测试用的状态键（含全部桥展开/锁定状态）。
+std::string state_key(const Level& lv, const SimState& st);
 }  // namespace game
 

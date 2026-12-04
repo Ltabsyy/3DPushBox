@@ -1,0 +1,26 @@
+name 原版 20
+hint Bloxorz 原版第 20 关
+grid 15 10
+############...
+##...##...##...
+##...##.S.##...
+##...##...#####
+##...##...#####
+##...##...#####
+....###...##...
+..##########...
+############.O.
+############...
+end
+bridge b5_1 5 1 5 1 active
+bridge b6_1 6 1 6 1 active
+bridge b10_6 10 6 10 6
+bridge b11_6 11 6 11 6
+bridge b10_1 10 1 10 1
+bridge b11_1 11 1 11 1
+split 7 4 13 1 13 7
+button round 7 2 b5_1:close b6_1:close
+button round 9 4 b5_1:close b6_1:close
+button round 12 6 b10_6:toggle b11_6:toggle
+button round 3 4 b5_1:close b6_1:close
+button round 1 7 b10_1:toggle b11_1:toggle

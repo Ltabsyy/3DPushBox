@@ -1,0 +1,30 @@
+name 原版 33
+hint Bloxorz 原版第 33 关
+grid 15 10
+#####......####
+#####......####
+...##.........#
+.S............#
+#####.........#
+#####.........#
+...##..........
+.O.##...##.....
+...##...###....
+...#########...
+end
+bridge b3_7 3 7 3 7 active
+bridge b4_7 4 7 4 7 active
+bridge b11_1 11 1 11 1
+button round 5 2 b3_7:close b4_7:close
+button round 7 0 b3_7:close b4_7:close
+button round 7 4 b3_7:close b4_7:close
+button round 6 7 b3_7:close b4_7:close
+button round 8 2 b3_7:close b4_7:close
+button round 9 3 b3_7:close b4_7:close
+button round 10 3 b3_7:close b4_7:close
+button round 10 4 b3_7:close b4_7:close
+button round 11 5 b3_7:close b4_7:close
+button round 11 6 b3_7:close b4_7:close
+button round 13 3 b3_7:close b4_7:close
+button round 13 7 b3_7:close b4_7:close
+button x 14 7 b11_1:open

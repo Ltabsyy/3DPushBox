@@ -20,11 +20,50 @@ bool parse_int(std::istringstream& ss, int& v) {
     return true;
 }
 
+struct PendingLink {
+    std::string name;
+    ButtonLink::Action action = ButtonLink::Toggle;
+    bool has_action = false;
+};
+
 struct PendingButton {
     ButtonDef def;
-    std::vector<std::string> names;
+    std::vector<PendingLink> links;
     bool legacy_sticky = false;
 };
+
+bool parse_switch_action(const std::string& s, ButtonLink::Action& out) {
+    if (s == "toggle" || s == "t") out = ButtonLink::Toggle;
+    else if (s == "open" || s == "o") out = ButtonLink::Open;
+    else if (s == "close" || s == "c") out = ButtonLink::Close;
+    else if (s == "lock-open" || s == "lockopen" || s == "lo") out = ButtonLink::LockOpen;
+    else if (s == "lock-closed" || s == "lockclosed" || s == "lc") out = ButtonLink::LockClosed;
+    else return false;
+    return true;
+}
+
+void flip_vertical(Level& lv) {
+    std::vector<Cell> old = lv.cells;
+    for (int y = 0; y < lv.h; ++y)
+        for (int x = 0; x < lv.w; ++x)
+            lv.cells[size_t(lv.h - 1 - y) * size_t(lv.w) + size_t(x)] =
+                old[size_t(y) * size_t(lv.w) + size_t(x)];
+
+    lv.start.y = lv.h - lv.start.dy - lv.start.y;
+    for (auto& b : lv.bridges)
+        for (auto& c : b.cells) c.y = lv.h - 1 - c.y;
+    for (auto& b : lv.buttons) b.y = lv.h - 1 - b.y;
+    for (auto& s : lv.splits) {
+        s.y = lv.h - 1 - s.y;
+        s.ay = lv.h - 1 - s.ay;
+        s.by = lv.h - 1 - s.by;
+    }
+
+    lv.bridge_at.assign(size_t(lv.w) * size_t(lv.h), -1);
+    for (size_t i = 0; i < lv.bridges.size(); ++i)
+        for (auto c : lv.bridges[i].cells)
+            lv.bridge_at[size_t(c.y) * size_t(lv.w) + size_t(c.x)] = int(i);
+}
 
 }  // namespace
 
@@ -71,9 +110,10 @@ bool Level::validate(std::string* error) const {
 
     for (const auto& b : buttons) {
         if (!inside(b.x, b.y)) return fail("按钮超出地图");
-        if (b.bridges.empty()) return fail("按钮没有绑定任何桥");
-        for (int bi : b.bridges)
-            if (bi < 0 || bi >= int(bridges.size())) return fail("按钮引用了不存在的桥");
+        if (b.links.empty()) return fail("按钮没有绑定任何桥");
+        for (const auto& link : b.links)
+            if (link.bridge < 0 || link.bridge >= int(bridges.size()))
+                return fail("按钮引用了不存在的桥");
         Cell c = at(b.x, b.y);
         if (c != Cell::Stone && c != Cell::Wood) return fail("按钮必须放在地板上");
         if (bridge_at_cell(b.x, b.y) >= 0) return fail("按钮不能放在桥面上");
@@ -222,14 +262,26 @@ bool load_level_file(const std::string& path, Level* out, std::string* error) {
                 p.def.hard = false;
             else
                 return fail("button 类型必须是 round 或 x");
-            std::string name;
-            while (ss >> name) {
-                if (name == "sticky" || name == "once")
+            std::string token;
+            while (ss >> token) {
+                if (token == "sticky" || token == "once") {
                     p.legacy_sticky = true;
-                else
-                    p.names.push_back(name);
+                    continue;
+                }
+                PendingLink link;
+                size_t colon = token.find(':');
+                if (colon != std::string::npos) {
+                    link.name = token.substr(0, colon);
+                    if (!parse_switch_action(token.substr(colon + 1), link.action))
+                        return fail("button 未知动作: " + token.substr(colon + 1));
+                    link.has_action = true;
+                } else {
+                    link.name = token;
+                }
+                if (link.name.empty()) return fail("button 桥名为空");
+                p.links.push_back(std::move(link));
             }
-            if (p.names.empty()) return fail("button 至少需要一个桥名");
+            if (p.links.empty()) return fail("button 至少需要一个桥名");
             pending.push_back(std::move(p));
         } else if (head == "split") {
             SplitDef s;
@@ -278,21 +330,34 @@ bool load_level_file(const std::string& path, Level* out, std::string* error) {
     }
 
     for (auto& p : pending) {
-        for (const std::string& name : p.names) {
-            int idx = lv.bridge_index(name);
+        for (const PendingLink& link : p.links) {
+            int idx = lv.bridge_index(link.name);
             if (idx < 0) {
-                if (error) *error = path + ": 按钮引用了不存在的桥 '" + name + "'";
+                if (error) *error = path + ": 按钮引用了不存在的桥 '" + link.name + "'";
                 return false;
             }
-            p.def.bridges.push_back(idx);
-        }
-        if (p.legacy_sticky) {
-            for (int idx : p.def.bridges)
-                if (lv.bridges[size_t(idx)].lock == BridgeLock::None)
-                    lv.bridges[size_t(idx)].lock = BridgeLock::Open;
+            ButtonLink out;
+            out.bridge = idx;
+            if (link.has_action) {
+                out.action = link.action;
+            } else {
+                switch (lv.bridges[size_t(idx)].lock) {
+                    case BridgeLock::Open: out.action = ButtonLink::LockOpen; break;
+                    case BridgeLock::Closed: out.action = ButtonLink::LockClosed; break;
+                    default:
+                        out.action = (p.legacy_sticky ? ButtonLink::LockOpen
+                                                      : ButtonLink::Toggle);
+                        break;
+                }
+            }
+            p.def.links.push_back(out);
         }
         lv.buttons.push_back(std::move(p.def));
     }
+
+    // 文本关卡的行号沿用源地图/设计图的“从上到下”；内部世界坐标 +Y 朝屏幕上方，
+    // 因此在这里统一翻转一次，让第 0 行显示在画面上方。
+    flip_vertical(lv);
 
     if (!lv.validate(error)) return false;
     *out = std::move(lv);

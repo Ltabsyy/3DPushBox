@@ -19,10 +19,21 @@ struct BridgeDef {
     BridgeLock lock = BridgeLock::None;  // 被按钮触发后是否锁死
 };
 
+struct ButtonLink {
+    int bridge = -1;
+    enum Action : uint8_t {
+        Toggle = 0,   // 切换
+        Open,         // 设为展开（不锁定）
+        Close,        // 设为收回（不锁定）
+        LockOpen,     // 展开并锁定
+        LockClosed    // 收回并锁定
+    } action = Toggle;
+};
+
 struct ButtonDef {
     int x = 0, y = 0;
-    bool hard = false;          // X 按钮：只有立着才触发
-    std::vector<int> bridges;   // 一次可控制多座桥
+    bool hard = false;            // X 按钮：只有立着才触发
+    std::vector<ButtonLink> links;  // 一次可控制多座桥，每座桥动作可不同
 };
 
 struct SplitDef {

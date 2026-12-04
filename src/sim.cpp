@@ -87,15 +87,22 @@ core::Vec2i delta(Dir d) {
 
 void press_button(const Level& lv, SimState& st, size_t i) {
     const ButtonDef& b = lv.buttons[i];
-    for (int bi : b.bridges) {
+    for (const ButtonLink& link : b.links) {
+        const int bi = link.bridge;
         if (bi < 0 || bi >= int(st.bridge_active.size())) continue;
         if (st.bridge_locked[bi]) continue;
-        switch (lv.bridges[size_t(bi)].lock) {
-            case BridgeLock::Open:
+        switch (link.action) {
+            case ButtonLink::Open:
+                st.bridge_active[bi] = 1;
+                break;
+            case ButtonLink::Close:
+                st.bridge_active[bi] = 0;
+                break;
+            case ButtonLink::LockOpen:
                 st.bridge_active[bi] = 1;
                 st.bridge_locked[bi] = 1;
                 break;
-            case BridgeLock::Closed:
+            case ButtonLink::LockClosed:
                 st.bridge_active[bi] = 0;
                 st.bridge_locked[bi] = 1;
                 break;
@@ -202,29 +209,28 @@ StepResult step(const Level& lv, SimState& st, Dir d) {
     return res;
 }
 
-uint64_t state_key(const Level& lv, const SimState& st) {
-    uint64_t k = uint64_t(st.form);
-    int shift = 1;
+std::string state_key(const Level& lv, const SimState& st) {
+    std::string k;
+    k.reserve(32 + lv.bridges.size());
+    k.push_back(char(st.form));
     if (st.form == Form::Big) {
-        k |= uint64_t(st.block.x & 63) << 1;
-        k |= uint64_t(st.block.y & 63) << 7;
-        k |= uint64_t((st.block.dx - 1) & 1) << 13;
-        k |= uint64_t((st.block.dy - 1) & 1) << 14;
-        k |= uint64_t((st.block.dz - 1) & 1) << 15;
-        shift = 16;
+        k.push_back(char(st.block.x));
+        k.push_back(char(st.block.y));
+        k.push_back(char(st.block.dx));
+        k.push_back(char(st.block.dy));
+        k.push_back(char(st.block.dz));
     } else {
-        k |= uint64_t(st.small[0].x & 63) << 1;
-        k |= uint64_t(st.small[0].y & 63) << 7;
-        k |= uint64_t(st.small[1].x & 63) << 13;
-        k |= uint64_t(st.small[1].y & 63) << 19;
-        k |= uint64_t(st.active & 1) << 25;
-        shift = 26;
+        k.push_back(char(st.small[0].x));
+        k.push_back(char(st.small[0].y));
+        k.push_back(char(st.small[1].x));
+        k.push_back(char(st.small[1].y));
+        k.push_back(char(st.active));
     }
-    for (size_t i = 0; i < st.bridge_active.size() && i < 10; ++i, ++shift)
-        if (st.bridge_active[i]) k |= uint64_t(1) << shift;
-    for (size_t i = 0; i < st.bridge_locked.size() && i < 10; ++i, ++shift)
-        if (st.bridge_locked[i]) k |= uint64_t(1) << shift;
-    (void)lv;
+    for (size_t i = 0; i < st.bridge_active.size(); ++i) {
+        unsigned v = (st.bridge_active[i] ? 1u : 0u) |
+                     (i < st.bridge_locked.size() && st.bridge_locked[i] ? 2u : 0u);
+        k.push_back(char(v));
+    }
     return k;
 }
 

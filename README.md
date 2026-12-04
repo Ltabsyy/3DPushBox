@@ -2,15 +2,17 @@
 
 用 C++17 + [EGE 25.11](https://xege.org) 从零复刻的 3D 推箱子：一块 1×1×2 的方块在悬浮平台上逐格翻滚，最终要**竖着**落进洞里。
 
+内置 **33 个原版 Bloxorz 关卡**（出生点等细节按原版持续校正），另保留 7 个机制示例关卡在 `levels/demo/`。
+
 3D 部分不是调用现成引擎，而是把 EGE 的窗口像素缓冲当作画布，自己实现透视投影、近平面裁剪、深度缓冲、透视校正纹理与软阴影；EGE 只负责窗口、输入、计时、文字与 PNG。
 
-| 选关 | 游戏 |
+| 选关（33 关分页） | 原版第 1 关 |
 |---|---|
 | ![menu](screenshots/menu.png) | ![level](screenshots/level01.png) |
-| **翻滚中** | **按钮架桥** |
-| ![roll](screenshots/roll.png) | ![bridge](screenshots/bridge.png) |
-| **分裂：两个都传送** | **锁死收回的桥** |
-| ![split](screenshots/split_form.png) | ![lock](screenshots/lock_closed.png) |
+| **翻滚中** | **分裂：两个都传送** |
+| ![roll](screenshots/roll.png) | ![split](screenshots/split_form.png) |
+| **原版第 29 关：按钮与桥** | **过关** |
+| ![bridge](screenshots/bridge.png) | ![win](screenshots/win.png) |
 
 ## 当前状态
 
@@ -21,19 +23,20 @@
 - 石地板、木板（竖着踩会碎，躺着安全）
 - 圆形按钮（任意姿态触发）与 X 按钮（只有竖着触发）
 - 桥面升起 / 收回；每座桥可配置**无锁 / 锁死展开 / 锁死收回**，一个按钮可同时控制多座锁定方式不同的桥
+- 按钮目标支持**逐桥动作**：`toggle` / `open` / `close` / `lock-open` / `lock-closed`，可以表达原版“绝对展开/收回、不锁定”的开关
 - **分裂开关**：两个小方块分别传送到两个目的地（A 保留“灵魂”），空格切换、相邻自动合并；小方块只能按圆按钮，不能独自过关
 - 选关界面、暂停、过关、步数、提示文字
 - 选关**分页**：8 关/页，33 关自动排成 5 页；滚轮、←/→ 和顶部按钮翻页，末页卡片自动居中
-- **外置文本关卡**（`levels/*.txt`），带格式校验
-- **BFS 求解器**与规则单元测试，7 个示例关卡全部验证可解（含分裂关、锁死收回桥）
-- 1280×720 下实测约 **11–12 ms/帧**（含大号 HUD 文字；180 帧平均约 12 ms，约 85 fps 余量）
+- **外置文本关卡**（`levels/*.txt`），带格式校验；33 个原版关卡按原版布局整理，出生点等细节持续校正
+- **BFS 求解器**与规则单元测试，33 个原版关卡全部验证可解；7 个机制示例在 `levels/demo/`
+- 1280×720 下实测约 **12–13 ms/帧**（含大号 HUD 文字；180 帧平均约 12 ms，约 78–85 fps 余量）
 - Windows DPI 感知（125%/150% 缩放下不糊），启动时不再显示 EGE LOGO
 - 支持**中文路径/中文目录**：关卡与截图路径按 UTF-8 交给 `std::filesystem::u8path`，命令行参数用宽字符解析
 - 近正交固定视角：↑ 对应屏幕上方偏左约 15°，WASD 与方向键一致
 
 尚未实现（下一阶段）：
 
-- 更多关卡、关卡编辑器、音效、可旋转相机
+- 关卡编辑器、音效、可旋转相机
 - 1080p 全屏适配（当前 720p；1080p 需再优化光栅化或多线程）
 
 ## 构建
@@ -97,14 +100,17 @@ end
 bridge B 5 1 5 5
 bridge C 7 1 7 5 active lock-closed   ; 默认展开，按钮一按永久收回
 button round 2 4 B C                  ; 一个按钮同时控制两座桥
+button round 3 3 B:close C:open       ; 原版式绝对收回/展开，不锁定
 split 7 6 2 4 10 4                    ; 竖着站上 (7,6)：A 传送到 (2,4)，B 传送到 (10,4)
 ```
+
+| `open` / `close` 动作 | 设为展开/收回，但不锁定，可再次改变 |
 
 ## 测试与求解
 
 ```sh
 build\pushbox_tests.exe levels
-build\pushbox_solve.exe levels\01-first.txt
+build\pushbox_solve.exe levels\01-original.txt
 ```
 
 求解器会输出操作序列（`R/L/U/D` 滚动，`S` 切换分身）与搜索状态数；测试会验证所有关卡的几何、木板、按钮、桥、洞、分裂/合并规则，并对每关跑一遍 BFS + 表现层状态机确认可解。
@@ -115,10 +121,11 @@ build\pushbox_solve.exe levels\01-first.txt
 # 截图：关卡起点 / 关卡菜单 / 过关 / 暂停 / 翻滚中 / 走若干步后
 build\3dpushbox_cli.exe --shot 1 screenshots\level01.png
 build\3dpushbox_cli.exe --shot-menu screenshots\menu.png
+build\3dpushbox_cli.exe --shot-menu-page 5 screenshots\menu_page5.png
 build\3dpushbox_cli.exe --shot-win 1 screenshots\win.png
 build\3dpushbox_cli.exe --shot-roll 1 R screenshots\roll.png
-build\3dpushbox_cli.exe --shot-after 4 URU screenshots\bridge.png
-build\3dpushbox_cli.exe --shot-after 6 RR screenshots\split_form.png
+build\3dpushbox_cli.exe --shot 29 screenshots\bridge.png
+build\3dpushbox_cli.exe --shot-after 8 RRUS screenshots\split_form.png
 
 # 渲染基准（隐藏窗口）
 build\3dpushbox_cli.exe --bench 180
@@ -141,7 +148,8 @@ src/
   app.*         选关/游戏/暂停/过关界面与主循环
 tests/          规则测试
 tools/          求解器 CLI
-levels/         外置关卡
+levels/         外置关卡（33 个原版关卡）
+levels/demo/    7 个机制示例关卡（不会默认加载）
 ```
 
 规则层（`sim/level/game/solver`）完全不依赖 EGE，因此测试和求解器是纯控制台程序；换渲染后端时只需要替换 `platform` + `raster` 的呈现部分。

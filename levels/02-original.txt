@@ -1,0 +1,16 @@
+name 原版 02
+hint Bloxorz 原版第 2 关
+grid 15 6
+######....##...
+....##....##.O.
+....##....##...
+....##....##...
+.S..##....##...
+....##....#####
+end
+bridge b4_4 4 4 4 4
+bridge b5_4 5 4 5 4
+bridge b10_4 10 4 10 4
+bridge b11_4 11 4 11 4
+button round 2 2 b4_4:toggle b5_4:toggle
+button x 8 1 b10_4:toggle b11_4:toggle

@@ -46,6 +46,13 @@ int add_bridge(game::Level& lv, std::vector<core::Vec2i> cells, bool active = fa
     return int(lv.bridges.size()) - 1;
 }
 
+game::ButtonLink L(int bridge, game::ButtonLink::Action action = game::ButtonLink::Toggle) {
+    game::ButtonLink l;
+    l.bridge = bridge;
+    l.action = action;
+    return l;
+}
+
 void test_geometry() {
     game::Block b{1, 1, 1, 1, 2};
     game::Block r = game::rolled_block(b, game::Dir::PlusX);
@@ -92,7 +99,7 @@ void test_buttons() {
     // 圆形按钮：躺着压过去也能触发
     game::Level lv = flat(7, 3);
     int b0 = add_bridge(lv, {{5, 1}});
-    lv.buttons.push_back({2, 1, false, {b0}});
+    lv.buttons.push_back({2, 1, false, {L(b0)}});
     game::SimState st = game::initial_state(lv);
     st.block = {1, 1, 1, 1, 2};
     game::StepResult r = game::step(lv, st, game::Dir::PlusX);
@@ -102,7 +109,7 @@ void test_buttons() {
     // X 按钮：躺着压过去不触发，立在上面才触发
     game::Level lx = flat(7, 3);
     int bx = add_bridge(lx, {{5, 1}});
-    lx.buttons.push_back({2, 1, true, {bx}});
+    lx.buttons.push_back({2, 1, true, {L(bx)}});
     game::SimState sx = game::initial_state(lx);
     sx.block = {1, 1, 1, 1, 2};
     game::step(lx, sx, game::Dir::PlusX);  // 躺在 (2,1),(3,1)
@@ -115,7 +122,7 @@ void test_buttons() {
     // 锁死展开：触发后永久保持，再踩也不会收回去
     game::Level ls = flat(9, 3);
     int bs = add_bridge(ls, {{6, 1}}, false, game::BridgeLock::Open);
-    ls.buttons.push_back({2, 1, true, {bs}});
+    ls.buttons.push_back({2, 1, true, {L(bs, game::ButtonLink::LockOpen)}});
     game::SimState ss = game::initial_state(ls);
     ss.block = {0, 1, 2, 1, 1};
     game::step(ls, ss, game::Dir::PlusX);
@@ -130,7 +137,7 @@ void test_buttons() {
     game::Level lm = flat(11, 3);
     int ba = add_bridge(lm, {{8, 1}}, false, game::BridgeLock::Open, "A");
     int bb = add_bridge(lm, {{9, 1}}, true, game::BridgeLock::Closed, "B");
-    lm.buttons.push_back({2, 1, false, {ba, bb}});
+    lm.buttons.push_back({2, 1, false, {L(ba, game::ButtonLink::LockOpen), L(bb, game::ButtonLink::LockClosed)}});
     game::SimState sm = game::initial_state(lm);
     CHECK(sm.bridge_active[ba] == 0);
     CHECK(sm.bridge_active[bb] == 1);
@@ -140,6 +147,33 @@ void test_buttons() {
     CHECK(sm.bridge_active[bb] == 0);
     CHECK(sm.bridge_locked[ba] == 1);
     CHECK(sm.bridge_locked[bb] == 1);
+
+    // 原版开关的 open/close 是“设为展开/收回”，不锁定；可以再次触发或由别的按钮反向设置。
+    game::Level lc = flat(9, 3);
+    int bc = add_bridge(lc, {{6, 1}}, true);
+    lc.buttons.push_back({2, 1, false, {L(bc, game::ButtonLink::Close)}});
+    game::SimState sc = game::initial_state(lc);
+    sc.block = {0, 1, 2, 1, 1};
+    game::step(lc, sc, game::Dir::PlusX);
+    CHECK(sc.bridge_active[bc] == 0);
+    CHECK(sc.bridge_locked[bc] == 0);
+    sc.block = {0, 1, 2, 1, 1};
+    game::step(lc, sc, game::Dir::PlusX);
+    CHECK(sc.bridge_active[bc] == 0);
+    CHECK(sc.bridge_locked[bc] == 0);
+
+    game::Level lo = flat(9, 3);
+    int bo = add_bridge(lo, {{6, 1}}, false);
+    lo.buttons.push_back({2, 1, false, {L(bo, game::ButtonLink::Open)}});
+    game::SimState so = game::initial_state(lo);
+    so.block = {0, 1, 2, 1, 1};
+    game::step(lo, so, game::Dir::PlusX);
+    CHECK(so.bridge_active[bo] == 1);
+    CHECK(so.bridge_locked[bo] == 0);
+    so.block = {0, 1, 2, 1, 1};
+    game::step(lo, so, game::Dir::PlusX);
+    CHECK(so.bridge_active[bo] == 1);
+    CHECK(so.bridge_locked[bo] == 0);
 }
 
 void test_goal() {
@@ -193,7 +227,7 @@ void test_split() {
     // 小方块可以踩圆形按钮
     game::Level lb = flat(9, 5);
     int b0 = add_bridge(lb, {{8, 2}});
-    lb.buttons.push_back({5, 2, false, {b0}});
+    lb.buttons.push_back({5, 2, false, {L(b0)}});
     game::SimState sb = game::initial_state(lb);
     sb.form = game::Form::Split;
     sb.small[0] = {4, 2};
@@ -204,7 +238,7 @@ void test_split() {
     // 小方块不够重，踩不动 X 按钮
     game::Level lx = flat(9, 5);
     int b1 = add_bridge(lx, {{8, 2}});
-    lx.buttons.push_back({5, 2, true, {b1}});
+    lx.buttons.push_back({5, 2, true, {L(b1)}});
     game::SimState sx = game::initial_state(lx);
     sx.form = game::Form::Split;
     sx.small[0] = {4, 2};
@@ -271,16 +305,48 @@ void test_level_format() {
     if (ok) {
         CHECK(lv.bridges.size() == 2);
         CHECK(lv.buttons.size() == 1);
-        CHECK(lv.buttons[0].bridges.size() == 2);
+        CHECK(lv.buttons[0].links.size() == 2);
         if (lv.bridges.size() == 2) {
             CHECK(lv.bridges[0].lock == game::BridgeLock::Open);
             CHECK(lv.bridges[1].lock == game::BridgeLock::Closed);
             CHECK(lv.bridges[1].initially_active);
         }
-        if (!lv.buttons.empty()) {
-            CHECK(lv.buttons[0].bridges[0] == 0);
-            CHECK(lv.buttons[0].bridges[1] == 1);
+        if (!lv.buttons.empty() && lv.buttons[0].links.size() == 2) {
+            CHECK(lv.buttons[0].links[0].bridge == 0);
+            CHECK(lv.buttons[0].links[1].bridge == 1);
+            CHECK(lv.buttons[0].links[0].action == game::ButtonLink::LockOpen);
+            CHECK(lv.buttons[0].links[1].action == game::ButtonLink::LockClosed);
         }
+    }
+    std::remove(path);
+}
+
+void test_level_orientation() {
+    const char* path = "tmp_orientation_level.txt";
+    {
+        std::ofstream f(path);
+        f << "name orient\n"
+             "grid 7 6\n"
+             "#######\n"
+             "#..V..#\n"
+             "#.....#\n"
+             "#..O..#\n"
+             "#.....#\n"
+             "#######\n"
+             "end\n";
+    }
+    game::Level lv;
+    std::string err;
+    bool ok = game::load_level_file(path, &lv, &err);
+    CHECK(ok);
+    if (!ok) std::printf("  orientation error: %s\n", err.c_str());
+    if (ok) {
+        // 文本第 0 行在画面上方；内部翻转后 V 的锚点应在 y=3，占 y=3/4。
+        CHECK(lv.start.dy == 2);
+        CHECK(lv.start.y == 3);
+        CHECK(lv.at(3, 3) == game::Cell::Stone);
+        CHECK(lv.at(3, 4) == game::Cell::Stone);
+        CHECK(lv.at(3, 2) == game::Cell::Goal);
     }
     std::remove(path);
 }
@@ -344,6 +410,7 @@ int main(int argc, char** argv) {
     test_bridge_support();
     test_split();
     test_level_format();
+    test_level_orientation();
     test_levels(dir);
     if (g_fail == 0) std::printf("ALL TESTS PASSED\n");
     else std::printf("%d FAILURES\n", g_fail);

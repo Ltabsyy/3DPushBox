@@ -1,0 +1,23 @@
+name 原版 17
+hint Bloxorz 原版第 17 关
+grid 15 10
+...############
+.S.......###...
+...#####.....O.
+...#########...
+...############
+...############
+...####......##
+........###..##
+...########..##
+...########..##
+end
+bridge b8_7 8 7 8 7
+bridge b7_2 7 2 7 2
+bridge b9_1 9 1 9 1
+bridge b6_6 6 6 6 6
+button round 1 8 b8_7:toggle
+button x 12 6 b7_2:open
+button x 12 9 b8_7:close b9_1:open
+button x 12 3 b6_6:close
+button x 13 3 b6_6:open

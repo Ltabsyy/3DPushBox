@@ -1,0 +1,20 @@
+name 原版 22
+hint Bloxorz 原版第 22 关
+grid 14 10
+#####..####...
+###......##.O.
+..............
+.S...##.....##
+...######...##
+#.########.###
+#.########.###
+#.#######..###
+#..######..###
+##.######.####
+end
+bridge b2_7 2 7 2 7
+bridge b12_3 12 3 12 3
+button round 4 3 b2_7:close b12_3:close
+button round 6 2 b2_7:close b12_3:close
+button x 9 9 b2_7:toggle
+button x 2 9 b12_3:toggle

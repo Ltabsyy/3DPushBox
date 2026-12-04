@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <queue>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -10,7 +11,7 @@ namespace game {
 namespace {
 
 struct Parent {
-    uint64_t key = 0;
+    std::string key;
     Move move;
 };
 
@@ -19,10 +20,10 @@ struct Parent {
 Solution solve_level(const Level& lv, size_t max_states) {
     Solution out;
     SimState start = initial_state(lv);
-    const uint64_t start_key = state_key(lv, start);
+    const std::string start_key = state_key(lv, start);
 
-    std::unordered_set<uint64_t> seen;
-    std::unordered_map<uint64_t, Parent> parent;
+    std::unordered_set<std::string> seen;
+    std::unordered_map<std::string, Parent> parent;
     std::queue<SimState> q;
 
     seen.reserve(1 << 16);
@@ -31,10 +32,10 @@ Solution solve_level(const Level& lv, size_t max_states) {
     const Dir dirs[4] = {Dir::PlusX, Dir::MinusX, Dir::PlusY, Dir::MinusY};
     size_t explored = 0;
 
-    auto reconstruct = [&](uint64_t key, const Move& last) {
+    auto reconstruct = [&](const std::string& key, const Move& last) {
         std::vector<Move> path;
         path.push_back(last);
-        uint64_t k = key;
+        std::string k = key;
         while (k != start_key) {
             auto it = parent.find(k);
             if (it == parent.end()) break;
@@ -49,13 +50,13 @@ Solution solve_level(const Level& lv, size_t max_states) {
         if (++explored > max_states) break;
         SimState cur = std::move(q.front());
         q.pop();
-        uint64_t key = state_key(lv, cur);
+        std::string key = state_key(lv, cur);
 
         // 切换分身是免费动作，作为一条额外边
         if (cur.form == Form::Split) {
             SimState sw = cur;
             sw.active ^= 1;
-            uint64_t nk = state_key(lv, sw);
+            std::string nk = state_key(lv, sw);
             if (seen.insert(nk).second) {
                 parent[nk] = {key, Move{Move::Switch, Dir::PlusX}};
                 q.push(std::move(sw));
@@ -72,7 +73,7 @@ Solution solve_level(const Level& lv, size_t max_states) {
                 return out;
             }
             if (!next.alive || next.won) continue;
-            uint64_t nk = state_key(lv, next);
+            std::string nk = state_key(lv, next);
             if (seen.insert(nk).second) {
                 parent[nk] = {key, Move{Move::Roll, d}};
                 q.push(std::move(next));
