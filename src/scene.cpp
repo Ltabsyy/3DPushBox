@@ -265,15 +265,13 @@ void SceneRenderer::draw_bridges(const game::Level& lv, const game::Game& g) {
         return c == game::Cell::Stone || c == game::Cell::Wood;
     };
     auto nearest_floor = [&](int x, int y, int& dx, int& dy, int& dist) {
-        dist = 1 << 20;
+        dist = 0;
         dx = dy = 0;
-        for (int d = 1; d <= std::max(lv.w, lv.h); ++d) {
-            if (d >= dist) break;
-            if (is_floor(x - d, y)) { dx = -1; dy = 0; dist = d; break; }
-            if (is_floor(x + d, y)) { dx = 1; dy = 0; dist = d; break; }
-            if (is_floor(x, y - d)) { dx = 0; dy = -1; dist = d; break; }
-            if (is_floor(x, y + d)) { dx = 0; dy = 1; dist = d; break; }
-        }
+        // 桥收起时只藏到紧邻的石地板下侧；找不到紧邻地板就保持不可见。
+        if (is_floor(x - 1, y)) { dx = -1; dist = 1; }
+        else if (is_floor(x + 1, y)) { dx = 1; dist = 1; }
+        else if (is_floor(x, y - 1)) { dy = -1; dist = 1; }
+        else if (is_floor(x, y + 1)) { dy = 1; dist = 1; }
     };
 
     for (int y = 0; y < lv.h; ++y)
@@ -281,38 +279,57 @@ void SceneRenderer::draw_bridges(const game::Level& lv, const game::Game& g) {
             int bi = lv.bridge_at_cell(x, y);
             if (bi < 0 || bi >= int(g.bridge_anim.size())) continue;
             float a = core::clampf(g.bridge_anim[bi], 0.0f, 1.0f);
-            if (a <= 0.01f) continue;
+            // 收起的桥也要画：薄板收在相邻石地板下侧，边缘能看到第二层。
 
             int dx = 0, dy = 0, dist = 0;
             nearest_floor(x, y, dx, dy, dist);
-            if (dx == 0 && dy == 0) dx = -1;  // 四周没有地板时默认从左侧翻开
+            if (dist == 0 && a <= 0.01f) continue;  // 没有可依附的地板时不显示藏板
+            if (dx == 0 && dy == 0) dx = -1;  // 展开/翻转中找不到地板时默认从左侧翻
             const bool along_y = (dx != 0);
-            const float angle = (1.0f - core::smoothstep(a)) * core::kPi;
+            float angle = (1.0f - core::smoothstep(a)) * core::kPi;
+            // 右侧/下侧支撑时反向旋转，保证整段翻转始终从地板下侧经过，而不是绕到上方。
+            if (dx > 0 || dy < 0) angle = -angle;
             const float ca = std::cos(angle), sa = std::sin(angle);
             const float hinge = along_y ? (dx < 0 ? float(x) : float(x + 1))
                                         : (dy < 0 ? float(y) : float(y + 1));
+            // 收起时整块薄板收在相邻石地板下方；展开最后回到 z=0。
+            // 铰链在薄板下侧棱上，而不是板厚中间；这样翻转始终从地板下侧扫过。
+            const float hinge_z = -thick;
 
             auto tf = [&](float px, float py, float pz) {
+                core::Vec3 p;
                 if (along_y) {
                     float lx = px - hinge;
-                    return core::Vec3{hinge + lx * ca + pz * sa, py, -lx * sa + pz * ca};
+                    float lz = pz - hinge_z;
+                    p = core::Vec3{hinge + lx * ca + lz * sa, py,
+                                   hinge_z - lx * sa + lz * ca};
+                } else {
+                    float ly = py - hinge;
+                    float lz = pz - hinge_z;
+                    p = core::Vec3{px, hinge + ly * ca - lz * sa,
+                                   hinge_z + ly * sa + lz * ca};
                 }
-                float ly = py - hinge;
-                return core::Vec3{px, hinge + ly * ca - pz * sa, ly * sa + pz * ca};
+                return p;
             };
 
             float fx = float(x), fy = float(y);
-            core::Vec3 top[4] = {tf(fx, fy, 0), tf(fx + 1, fy, 0), tf(fx + 1, fy + 1, 0),
-                                 tf(fx, fy + 1, 0)};
+            const float expand = 1.0f;  // 收起层的可见厚度靠整体外移，不再放大
+            auto tp = [&](float px, float py, float pz) {
+                px = fx + 0.5f + (px - (fx + 0.5f)) * expand;
+                py = fy + 0.5f + (py - (fy + 0.5f)) * expand;
+                return tf(px, py, pz);
+            };
+            core::Vec3 top[4] = {tp(fx, fy, 0), tp(fx + 1, fy, 0), tp(fx + 1, fy + 1, 0),
+                                 tp(fx, fy + 1, 0)};
             quad_uv(r_, top, TEX_BRIDGE, 0.95f + 0.10f * a);
-            core::Vec3 s0[4] = {tf(fx, fy, 0), tf(fx, fy + 1, 0), tf(fx, fy + 1, -thick),
-                                tf(fx, fy, -thick)};
-            core::Vec3 s1[4] = {tf(fx + 1, fy, 0), tf(fx + 1, fy + 1, 0),
-                                tf(fx + 1, fy + 1, -thick), tf(fx + 1, fy, -thick)};
-            core::Vec3 s2[4] = {tf(fx, fy, 0), tf(fx + 1, fy, 0), tf(fx + 1, fy, -thick),
-                                tf(fx, fy, -thick)};
-            core::Vec3 s3[4] = {tf(fx, fy + 1, 0), tf(fx + 1, fy + 1, 0),
-                                tf(fx + 1, fy + 1, -thick), tf(fx, fy + 1, -thick)};
+            core::Vec3 s0[4] = {tp(fx, fy, 0), tp(fx, fy + 1, 0), tp(fx, fy + 1, -thick),
+                                tp(fx, fy, -thick)};
+            core::Vec3 s1[4] = {tp(fx + 1, fy, 0), tp(fx + 1, fy + 1, 0),
+                                tp(fx + 1, fy + 1, -thick), tp(fx + 1, fy, -thick)};
+            core::Vec3 s2[4] = {tp(fx, fy, 0), tp(fx + 1, fy, 0), tp(fx + 1, fy, -thick),
+                                tp(fx, fy, -thick)};
+            core::Vec3 s3[4] = {tp(fx, fy + 1, 0), tp(fx + 1, fy + 1, 0),
+                                tp(fx + 1, fy + 1, -thick), tp(fx, fy + 1, -thick)};
             quad_uv(r_, s0, TEX_BRIDGE, 0.55f);
             quad_uv(r_, s1, TEX_BRIDGE, 0.50f);
             quad_uv(r_, s2, TEX_BRIDGE, 0.48f);
