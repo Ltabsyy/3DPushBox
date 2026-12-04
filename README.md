@@ -55,6 +55,10 @@ cmake --build build -j
 - `build/pushbox_solve.exe`：求解单个关卡
 - `build/pushbox_tests.exe`：规则与可解性测试
 
+发布版通过 `-static -static-libgcc -static-libstdc++ -s` 静态链接 MinGW 运行库并剥除符号，
+**不再依赖 `libgcc_s_seh-1.dll` / `libstdc++-6.dll` / `libwinpthread-1.dll`**；
+`3dpushbox.exe` 约 1.6 MB。拷贝 `3dpushbox.exe` 和 `levels/` 到别的 Windows 10/11 电脑即可运行，无需安装 MinGW。
+
 运行：
 
 ```sh

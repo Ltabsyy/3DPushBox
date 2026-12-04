@@ -41,3 +41,11 @@ enable_testing()
 add_executable(pushbox_tests tests/rules_test.cpp)
 target_link_libraries(pushbox_tests PRIVATE pushbox_rules)
 add_test(NAME rules COMMAND pushbox_tests ${CMAKE_SOURCE_DIR}/levels)
+
+# 发布版不依赖 MinGW 的 libgcc_s_seh-1 / libstdc++-6 / libwinpthread-1。
+# 只静态链接工具链运行库，Windows 系统 DLL 仍走导入库。
+if(MINGW)
+    foreach(t 3dpushbox 3dpushbox_cli pushbox_solve pushbox_tests)
+        target_link_options(${t} PRIVATE -static -static-libgcc -static-libstdc++ $<$<CONFIG:Release>:-s>)
+    endforeach()
+endif()
