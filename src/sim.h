@@ -72,6 +72,7 @@ struct StepResult {
     bool split = false;
     bool merge = false;
     Block from, to;
+    std::vector<int> buttons;  // 本次移动实际踩到的按钮
 };
 
 // 让方块朝 d 翻滚一次。允许滚出平台（会掉落）。

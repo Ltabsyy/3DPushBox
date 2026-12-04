@@ -24,6 +24,7 @@ private:
     void draw_goal(const game::Level& lv);
     void draw_specials(const game::Level& lv, const game::Game& g);
     void draw_bridges(const game::Level& lv, const game::Game& g);
+    void draw_bridge_flashes(const game::Level& lv, const game::Game& g);
     void draw_buttons(const game::Level& lv, const game::Game& g);
     void draw_box(const game::Level& lv, const game::Game& g);
     void draw_block(const game::Game& g, const game::Block& b, bool use_roll, float zoff,

@@ -138,7 +138,10 @@ StepResult step(const Level& lv, SimState& st, Dir d) {
         // 小方块只能触发圆形按钮
         for (size_t i = 0; i < lv.buttons.size(); ++i) {
             const ButtonDef& b = lv.buttons[i];
-            if (!b.hard && b.x == nx && b.y == ny) press_button(lv, st, i);
+            if (!b.hard && b.x == nx && b.y == ny) {
+                press_button(lv, st, i);
+                res.buttons.push_back(int(i));
+            }
         }
 
         // 相邻即合并成 1x1x2（朝向由两块的位置决定）
@@ -192,7 +195,10 @@ StepResult step(const Level& lv, SimState& st, Dir d) {
         const ButtonDef& b = lv.buttons[i];
         bool occupied = b.hard ? (to.standing() && to.x == b.x && to.y == b.y)
                                : to.contains(b.x, b.y);
-        if (occupied) press_button(lv, st, i);
+        if (occupied) {
+            press_button(lv, st, i);
+            res.buttons.push_back(int(i));
+        }
     }
 
     // 分裂开关：大方块竖着站上去时，两个小方块分别被传送到 A / B 两个目的地

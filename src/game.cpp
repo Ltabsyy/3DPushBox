@@ -21,6 +21,8 @@ void Game::reset() {
     bridge_anim.resize(level->bridges.size());
     for (size_t i = 0; i < bridge_anim.size(); ++i)
         bridge_anim[i] = sim.bridge_active[i] ? 1.0f : 0.0f;
+    bridge_flash.assign(level->bridges.size(), 0.0f);
+    bridge_flash_color.assign(level->bridges.size(), 0);
     button_press.assign(level->buttons.size(), 0.0f);
     roll_axis = {};
     roll_pivot = {};
@@ -60,6 +62,30 @@ void Game::switch_piece() {
 
 void Game::finish_roll() {
     StepResult r = step(*level, sim, roll_dir);
+
+    // 按钮触发的红绿反馈：展开绿、收回/锁死红，闪烁位置在对应桥面/虚空。
+    for (int bi : r.buttons) {
+        if (bi < 0 || bi >= int(level->buttons.size())) continue;
+        const ButtonDef& b = level->buttons[size_t(bi)];
+        for (const ButtonLink& link : b.links) {
+            int k = link.bridge;
+            if (k < 0 || k >= int(bridge_flash.size())) continue;
+            bool green = false;
+            if (!sim.bridge_locked[size_t(k)]) {
+                switch (link.action) {
+                    case ButtonLink::Open:
+                    case ButtonLink::LockOpen: green = true; break;
+                    case ButtonLink::Close:
+                    case ButtonLink::LockClosed: green = false; break;
+                    default: green = sim.bridge_active[size_t(k)] != 0; break;
+                }
+            }
+            bridge_flash[size_t(k)] = 0.55f;
+            bridge_flash_color[size_t(k)] =
+                green ? core::rgba(92, 255, 164) : core::rgba(255, 62, 52);
+        }
+    }
+
     if (r.kind == StepKind::Win) {
         phase = Phase::Winning;
         phase_t = 0.0f;
@@ -81,6 +107,7 @@ void Game::update(float dt) {
     if (dt > 0.1f) dt = 0.1f;
     time += dt;
     if (death_msg > 0.0f) death_msg -= dt;
+    for (float& f : bridge_flash) f = std::max(0.0f, f - dt);
 
     for (size_t i = 0; i < bridge_anim.size(); ++i) {
         float target = sim.bridge_active[i] ? 1.0f : 0.0f;

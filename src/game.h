@@ -31,6 +31,8 @@ struct Game {
     float death_msg = 0.0f;
 
     std::vector<float> bridge_anim;
+    std::vector<float> bridge_flash;          // 每座桥的闪烁倒计时
+    std::vector<uint32_t> bridge_flash_color; // 绿色=展开，红色=收回/被锁
     std::vector<float> button_press;
 
     void set_level(const Level* lv);

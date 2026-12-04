@@ -30,7 +30,7 @@ public:
     bool shot_win(int index, const char* path);
     bool shot_pause(int index, const char* path);
     bool shot_roll(int index, int dir, const char* path);
-    bool shot_after(int index, const std::string& moves, const char* path);
+    bool shot_after(int index, const std::string& moves, const char* path, int settle = 30);
     bool bench(int frames);
 
     const std::string& error() const { return error_; }

@@ -424,7 +424,7 @@ bool App::shot_roll(int index, int dir, const char* path) {
     return platform::save_png(path);
 }
 
-bool App::shot_after(int index, const std::string& moves, const char* path) {
+bool App::shot_after(int index, const std::string& moves, const char* path, int settle) {
     if (index < 0 || index >= int(levels_.size())) return false;
     start_level(index);
     for (char c : moves) {
@@ -444,7 +444,7 @@ bool App::shot_after(int index, const std::string& moves, const char* path) {
         if (game_.phase == game::Phase::Falling) break;
         if (game_.phase == game::Phase::Winning) break;
     }
-    for (int i = 0; i < 30; ++i) game_.update(1.0f / 120.0f);  // 让桥/按钮过渡到位
+    for (int i = 0; i < settle; ++i) game_.update(1.0f / 120.0f);  // 让桥/按钮过渡到位
     action_ = Action{};
     ui_.mx = ui_.my = -100;
     render();

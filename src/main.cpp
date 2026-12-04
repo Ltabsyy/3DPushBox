@@ -80,7 +80,7 @@ int run_app(const Config& cfg, bool gui) {
         case Config::Win: ok = a.shot_win(cfg.level, cfg.out.c_str()); break;
         case Config::Pause: ok = a.shot_pause(cfg.level, cfg.out.c_str()); break;
         case Config::Roll: ok = a.shot_roll(cfg.level, cfg.dir, cfg.out.c_str()); break;
-        case Config::After: ok = a.shot_after(cfg.level, cfg.moves, cfg.out.c_str()); break;
+        case Config::After: ok = a.shot_after(cfg.level, cfg.moves, cfg.out.c_str(), cfg.frames); break;
         case Config::Bench: ok = a.bench(cfg.frames); break;
     }
     if (!ok) {
@@ -154,6 +154,14 @@ int main(int, char**) {
                 cfg.mode = Config::After;
                 cfg.level = std::stoi(argv[++i]) - 1;
                 cfg.moves = argv[++i];
+                cfg.frames = 30;
+                cfg.out = argv[++i];
+            } else if (arg == "--shot-after-frames") {
+                need(4);
+                cfg.mode = Config::After;
+                cfg.level = std::stoi(argv[++i]) - 1;
+                cfg.moves = argv[++i];
+                cfg.frames = std::stoi(argv[++i]);
                 cfg.out = argv[++i];
             } else if (arg == "--bench") {
                 need(1);

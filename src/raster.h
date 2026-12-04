@@ -15,8 +15,10 @@ class Rasterizer {
 public:
     void begin(core::Framebuffer& fb, const Atlas& atlas, const core::Camera& cam);
 
-    // mode: 0 = 不透明纹理, 1 = 径向软阴影, 2 = 方形软阴影, 3 = 投影阴影（用地板深度裁剪），后两者不写深度
-    void quad(const core::Vec3 p[4], const float uv[4][2], int tex, float shade, int mode = 0);
+    // mode: 0 = 不透明纹理, 1 = 径向软阴影, 2 = 方形软阴影, 3 = 投影阴影（用地板深度裁剪），
+    //       4 = 纯色叠加（tint 提供颜色，shade 提供透明度）。后四者不写深度。
+    void quad(const core::Vec3 p[4], const float uv[4][2], int tex, float shade, int mode = 0,
+              uint32_t tint = 0xFFFFFFFF);
 
     void fill_rect(const core::Rect& r, uint32_t color, float alpha = 1.0f);
     void fill_round_rect(const core::Rect& r, float radius, uint32_t color, float alpha = 1.0f);
@@ -29,7 +31,7 @@ public:
 
 private:
     void tri(const ScreenVert& a0, const ScreenVert& b0, const ScreenVert& c0, int tex,
-             float shade, int mode);
+             float shade, int mode, uint32_t tint);
 
     core::Framebuffer* fb_ = nullptr;
     const Atlas* atlas_ = nullptr;

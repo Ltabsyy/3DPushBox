@@ -145,6 +145,7 @@ void SceneRenderer::render(core::Framebuffer& fb, const game::Level& lv, const g
     draw_goal(lv);
     draw_specials(lv, g);
     draw_buttons(lv, g);
+    draw_bridge_flashes(lv, g);
     draw_box(lv, g);
 }
 
@@ -258,26 +259,91 @@ void SceneRenderer::draw_specials(const game::Level& lv, const game::Game& g) {
 
 void SceneRenderer::draw_bridges(const game::Level& lv, const game::Game& g) {
     const float thick = 0.16f;
+    auto is_floor = [&](int x, int y) {
+        if (!lv.inside(x, y)) return false;
+        game::Cell c = lv.at(x, y);
+        return c == game::Cell::Stone || c == game::Cell::Wood;
+    };
+    auto nearest_floor = [&](int x, int y, int& dx, int& dy, int& dist) {
+        dist = 1 << 20;
+        dx = dy = 0;
+        for (int d = 1; d <= std::max(lv.w, lv.h); ++d) {
+            if (d >= dist) break;
+            if (is_floor(x - d, y)) { dx = -1; dy = 0; dist = d; break; }
+            if (is_floor(x + d, y)) { dx = 1; dy = 0; dist = d; break; }
+            if (is_floor(x, y - d)) { dx = 0; dy = -1; dist = d; break; }
+            if (is_floor(x, y + d)) { dx = 0; dy = 1; dist = d; break; }
+        }
+    };
+
     for (int y = 0; y < lv.h; ++y)
         for (int x = 0; x < lv.w; ++x) {
             int bi = lv.bridge_at_cell(x, y);
             if (bi < 0 || bi >= int(g.bridge_anim.size())) continue;
-            float a = g.bridge_anim[bi];
+            float a = core::clampf(g.bridge_anim[bi], 0.0f, 1.0f);
             if (a <= 0.01f) continue;
-            float z = -(1.0f - core::smoothstep(a)) * 0.95f;
+
+            int dx = 0, dy = 0, dist = 0;
+            nearest_floor(x, y, dx, dy, dist);
+            if (dx == 0 && dy == 0) dx = -1;  // 四周没有地板时默认从左侧翻开
+            const bool along_y = (dx != 0);
+            const float angle = (1.0f - core::smoothstep(a)) * core::kPi;
+            const float ca = std::cos(angle), sa = std::sin(angle);
+            const float hinge = along_y ? (dx < 0 ? float(x) : float(x + 1))
+                                        : (dy < 0 ? float(y) : float(y + 1));
+
+            auto tf = [&](float px, float py, float pz) {
+                if (along_y) {
+                    float lx = px - hinge;
+                    return core::Vec3{hinge + lx * ca + pz * sa, py, -lx * sa + pz * ca};
+                }
+                float ly = py - hinge;
+                return core::Vec3{px, hinge + ly * ca - pz * sa, ly * sa + pz * ca};
+            };
+
             float fx = float(x), fy = float(y);
-            core::Vec3 p[4] = {{fx, fy, z}, {fx + 1, fy, z}, {fx + 1, fy + 1, z}, {fx, fy + 1, z}};
-            quad_uv(r_, p, TEX_BRIDGE, 0.95f + 0.10f * a);
-            core::Vec3 s0[4] = {{fx, fy, z}, {fx, fy + 1, z}, {fx, fy + 1, z - thick}, {fx, fy, z - thick}};
-            core::Vec3 s1[4] = {{fx + 1, fy, z}, {fx + 1, fy + 1, z},
-                                {fx + 1, fy + 1, z - thick}, {fx + 1, fy, z - thick}};
-            core::Vec3 s2[4] = {{fx, fy, z}, {fx + 1, fy, z}, {fx + 1, fy, z - thick}, {fx, fy, z - thick}};
-            core::Vec3 s3[4] = {{fx, fy + 1, z}, {fx + 1, fy + 1, z},
-                                {fx + 1, fy + 1, z - thick}, {fx, fy + 1, z - thick}};
+            core::Vec3 top[4] = {tf(fx, fy, 0), tf(fx + 1, fy, 0), tf(fx + 1, fy + 1, 0),
+                                 tf(fx, fy + 1, 0)};
+            quad_uv(r_, top, TEX_BRIDGE, 0.95f + 0.10f * a);
+            core::Vec3 s0[4] = {tf(fx, fy, 0), tf(fx, fy + 1, 0), tf(fx, fy + 1, -thick),
+                                tf(fx, fy, -thick)};
+            core::Vec3 s1[4] = {tf(fx + 1, fy, 0), tf(fx + 1, fy + 1, 0),
+                                tf(fx + 1, fy + 1, -thick), tf(fx + 1, fy, -thick)};
+            core::Vec3 s2[4] = {tf(fx, fy, 0), tf(fx + 1, fy, 0), tf(fx + 1, fy, -thick),
+                                tf(fx, fy, -thick)};
+            core::Vec3 s3[4] = {tf(fx, fy + 1, 0), tf(fx + 1, fy + 1, 0),
+                                tf(fx + 1, fy + 1, -thick), tf(fx, fy + 1, -thick)};
             quad_uv(r_, s0, TEX_BRIDGE, 0.55f);
             quad_uv(r_, s1, TEX_BRIDGE, 0.50f);
             quad_uv(r_, s2, TEX_BRIDGE, 0.48f);
             quad_uv(r_, s3, TEX_BRIDGE, 0.52f);
+        }
+}
+
+void SceneRenderer::draw_bridge_flashes(const game::Level& lv, const game::Game& g) {
+    const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    for (int y = 0; y < lv.h; ++y)
+        for (int x = 0; x < lv.w; ++x) {
+            int bi = lv.bridge_at_cell(x, y);
+            if (bi < 0 || bi >= int(g.bridge_flash.size())) continue;
+            float timer = g.bridge_flash[size_t(bi)];
+            if (timer <= 0.0f) continue;
+            float fade = core::clampf(timer / 0.55f, 0.0f, 1.0f);
+            float pulse = 0.55f + 0.45f * std::sin(g.time * 38.0f);
+            uint32_t color = g.bridge_flash_color[size_t(bi)];
+            if (!color) continue;
+            float fx = float(x), fy = float(y);
+            // 外层微光 + 内层实闪，闪烁落在桥面或对应的虚空格上。
+            core::Vec3 outer[4] = {{fx - 0.08f, fy - 0.08f, 0.045f},
+                                   {fx + 1.08f, fy - 0.08f, 0.045f},
+                                   {fx + 1.08f, fy + 1.08f, 0.045f},
+                                   {fx - 0.08f, fy + 1.08f, 0.045f}};
+            r_.quad(outer, uv, 0, fade * pulse * 0.16f, 4, color);
+            core::Vec3 inner[4] = {{fx, fy, 0.055f},
+                                   {fx + 1, fy, 0.055f},
+                                   {fx + 1, fy + 1, 0.055f},
+                                   {fx, fy + 1, 0.055f}};
+            r_.quad(inner, uv, 0, fade * pulse * 0.40f, 4, color);
         }
 }
 

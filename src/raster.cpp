@@ -41,7 +41,7 @@ void Rasterizer::begin(core::Framebuffer& fb, const Atlas& atlas, const core::Ca
 }
 
 void Rasterizer::quad(const core::Vec3 p[4], const float uv[4][2], int tex, float shade,
-                      int mode) {
+                      int mode, uint32_t tint) {
     CamVert in[4];
     for (int i = 0; i < 4; ++i) {
         core::Vec3 r = p[i] - cam_->pos;
@@ -72,11 +72,11 @@ void Rasterizer::quad(const core::Vec3 p[4], const float uv[4][2], int tex, floa
         sv[i] = {half_w + cam_->focal * poly[i].x * iz, half_h - cam_->focal * poly[i].y * iz,
                  iz, poly[i].u * iz, poly[i].v * iz};
     }
-    for (int i = 1; i + 1 < n; ++i) tri(sv[0], sv[i], sv[i + 1], tex, shade, mode);
+    for (int i = 1; i + 1 < n; ++i) tri(sv[0], sv[i], sv[i + 1], tex, shade, mode, tint);
 }
 
 void Rasterizer::tri(const ScreenVert& a0, const ScreenVert& b0, const ScreenVert& c0, int tex,
-                     float shade, int mode) {
+                     float shade, int mode, uint32_t tint) {
     ScreenVert a = a0, b = b0, c = c0;
     float area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
     if (std::fabs(area) < 1e-6f) return;
@@ -151,6 +151,9 @@ void Rasterizer::tri(const ScreenVert& a0, const ScreenVert& b0, const ScreenVer
                                                 int(core::green(d) * (1 - al)),
                                                 int(core::blue(d) * (1 - al)));
                         }
+                    } else if (mode == 4) {
+                        float al = shade * float(core::alpha(tint)) / 255.0f;
+                        if (al > 0.003f) row[x] = blend_pixel(row[x], tint, al);
                     } else {
                         row[x] = core::shade(atlas_->sample(tex, u, v), shade);
                         zrow[x] = iz;
