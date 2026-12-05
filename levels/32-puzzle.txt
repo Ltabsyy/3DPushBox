@@ -1,0 +1,24 @@
+name 解谜
+hint Bloxorz Stage 32
+grid 14 9
+############..
+##..##..###...
+#...##..##....
+#.O.###.....##
+#...####...###
+#########..###
+####...##.S###
+..##...##..###
+..##.......###
+end
+bridge b2_8 2 8 2 8
+bridge b3_8 3 8 3 8
+bridge b2_7 2 7 2 7
+bridge b3_7 3 7 3 7
+bridge b4_1 4 1 4 1 active
+bridge b5_1 5 1 5 1 active
+bridge b4_2 4 2 4 2
+bridge b5_2 5 2 5 2
+button x 11 2 b2_8:toggle b3_8:toggle
+button x 13 0 b2_7:toggle b3_7:toggle b4_1:toggle b5_1:toggle
+button x 5 7 b4_2:toggle b5_2:toggle

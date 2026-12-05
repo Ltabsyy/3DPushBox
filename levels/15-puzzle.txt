@@ -1,0 +1,27 @@
+name 解谜
+hint Bloxorz Stage 15
+grid 15 10
+#######...##...
+####.##...##...
+..##.##...##...
+.....###.######
+..#############
+#.#####.#######
+#.#####.#######
+...###...##...#
+.S.......##.O.#
+...###...##...#
+end
+bridge b9_8 9 8 9 8 active
+bridge b10_8 10 8 10 8 active
+bridge b5_1 5 1 5 1 active
+bridge b6_1 6 1 6 1 active
+bridge b10_1 10 1 10 1
+bridge b11_1 11 1 11 1
+bridge b2_2 2 2 2 2
+bridge b3_2 3 2 3 2
+split 7 5 1 8 13 1
+button round 11 7 b9_8:close b10_8:close
+button round 11 9 b9_8:close b10_8:close
+button round 8 3 b5_1:toggle b6_1:toggle b10_1:toggle b11_1:toggle
+button x 12 1 b5_1:toggle b6_1:toggle b2_2:toggle b3_2:toggle

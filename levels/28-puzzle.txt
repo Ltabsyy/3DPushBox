@@ -1,0 +1,20 @@
+name 解谜
+hint Bloxorz Stage 28
+grid 15 10
+#..##..########
+#..##...#######
+wwS##....######
+ww#####...#####
+ww######...####
+w...#####...###
+#.O.######.....
+#......###.....
+##.##..###...##
+##.##...##...##
+end
+bridge b3_0 3 0 3 0 active
+bridge b4_0 4 0 4 0 active
+bridge b8_9 8 9 8 9 active
+bridge b9_9 9 9 9 9 active
+split 11 5 14 6 12 9
+button round 11 7 b3_0:close b4_0:close b8_9:close b9_9:close

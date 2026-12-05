@@ -1,0 +1,20 @@
+name 解谜
+hint Bloxorz Stage 26
+grid 14 9
+#####....####.
+#####......##.
+####.......##.
+..##....##....
+...###.###..##
+...###.###S###
+#.####...#####
+#.####.O.#####
+######...#####
+end
+bridge b2_3 2 3 2 3 active
+bridge b3_3 3 3 3 3 active
+bridge b3_4 3 4 3 4
+bridge b9_7 9 7 9 7
+split 13 0 12 3 10 5
+button round 7 1 b2_3:close b3_3:close
+button x 1 7 b3_4:open b9_7:open

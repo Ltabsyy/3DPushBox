@@ -1,0 +1,28 @@
+name 啥都有
+hint Bloxorz Stage 23
+; 演示：按钮、桥、木板、分裂等机关的综合运用。
+grid 15 10
+#...########...
+#...########...
+#...###...##...
+#...###.O.##...
+.###.##...####.
+.###.##www####.
+.##...wwwww...#
+###.S.wwwww...#
+###...wwwww...#
+###.....#######
+end
+bridge b8_9 8 9 8 9
+bridge b1_6 1 6 1 6
+bridge b2_6 2 6 2 6
+bridge b10_2 10 2 10 2 active
+bridge b11_2 11 2 11 2 active
+bridge b14_6 14 6 14 6 active
+bridge b0_3 0 3 0 3
+bridge b4_3 4 3 4 3
+split 12 7 12 7 2 2
+button round 13 1 b8_9:toggle b1_6:open b2_6:open
+button round 14 3 b10_2:close b11_2:close b14_6:close
+button round 0 5 b1_6:close b2_6:close b0_3:open
+button x 2 1 b4_3:open

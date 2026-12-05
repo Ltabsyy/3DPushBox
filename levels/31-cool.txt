@@ -1,0 +1,30 @@
+name Cool
+hint Bloxorz Stage 31
+grid 15 10
+###########...#
+#...####.##.O.#
+#...##...##...#
+#...##...###.##
+#www##...###w##
+##w###...##www#
+##.###...##...#
+....##...##.S.#
+....##.####...#
+....###########
+end
+bridge b4_2 4 2 4 2 active
+bridge b5_2 5 2 5 2 active
+bridge b9_2 9 2 9 2
+bridge b10_2 10 2 10 2
+bridge b4_7 4 7 4 7
+bridge b5_7 5 7 5 7
+bridge b9_7 9 7 9 7 active
+bridge b10_7 10 7 10 7 active
+bridge b14_0 14 0 14 0
+bridge b14_1 14 1 14 1
+bridge b14_2 14 2 14 2
+button round 7 7 b4_2:close b5_2:close b9_2:close b10_2:close b4_7:close b5_7:close b9_7:close b10_7:close
+button round 6 4 b4_2:close b5_2:close b9_2:close b10_2:close b4_7:close b5_7:close b9_7:close b10_7:close
+button x 6 8 b4_7:toggle b5_7:toggle
+button x 8 1 b9_2:toggle b10_2:toggle
+button x 2 8 b4_2:close b5_2:close b14_0:open b14_1:open b14_2:open

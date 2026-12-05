@@ -6,8 +6,8 @@
 
 ```text
 ; 注释（整行以 ; 开头）
-name 04 圆形按钮
-hint 圆形按钮躺着也能触发，架起桥
+name 按钮与桥
+hint Bloxorz Stage 02
 
 grid 11 7
 ###########
@@ -70,7 +70,7 @@ bridge <名字> <x0> <y0> <x1> <y1> [active] [lock-open|lock-closed]
 - 两种 `lock` 都可以和 `active` 组合。例如 `active lock-closed` 表示默认展开，按钮一按就永久收回。
 - 不写 `lock-*` 时为普通开关桥，每次触发都切换。
 - 桥名供按钮引用；同一关内不要重名。
-- 示例见 `levels/demo/07-close-bridge.txt`（B 默认展开、锁死收回；A 默认收起、锁死展开，二者由同一个按钮控制）。
+- 示例见 `levels/05-broken-bridge.txt`（B 默认展开、锁死收回；A 默认收起、锁死展开，二者由同一个按钮控制）。
 
 ## 4. 按钮
 
@@ -123,7 +123,7 @@ split <x> <y> <ax> <ay> <bx> <by>
 - 两个小方块**相邻**时立即合并成 1×1×2 大方块，躺的方向由两者的相对位置决定。
 - 只有完整的大方块才能落进洞。
 - 为兼容旧关卡，`split x y sx sy` 仍按“A 留在开关格，B 到 (sx,sy)”处理。
-- 示例见 `levels/demo/06-split.txt`。
+- 示例见 `levels/08-split.txt`。
 
 ## 6. 校验规则（加载时）
 
@@ -161,7 +161,7 @@ split <x> <y> <ax> <ay> <bx> <by>
 ## 8. 求解与测试
 
 ```sh
-build\pushbox_solve.exe levels\15-original.txt
+build\pushbox_solve.exe levels\15-puzzle.txt
 build\pushbox_tests.exe levels
 ```
 

@@ -1,0 +1,21 @@
+name 解谜
+hint Bloxorz Stage 19
+grid 15 10
+#S.............
+#####..######..
+#####..######..
+#############..
+#############..
+...##..##......
+.O.##..########
+...##..########
+#..##..########
+#.##..........#
+end
+bridge b7_5 7 5 7 5
+bridge b8_5 8 5 8 5
+bridge b2_9 2 9 2 9 active
+bridge b3_9 3 9 3 9 active
+button round 10 0 b7_5:toggle b8_5:toggle
+button round 10 5 b2_9:close b3_9:close
+button round 10 9 b2_9:open b3_9:open

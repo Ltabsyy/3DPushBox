@@ -1,0 +1,23 @@
+name 断桥
+hint Bloxorz Stage 05
+; 演示：一个按钮同时升起前桥，并永久收回身后的桥。
+grid 15 10
+###########....
+#....##......S.
+#....#######...
+#....##########
+#....##########
+###..........##
+##########.....
+...#######.....
+.O...##......##
+....###########
+end
+bridge b6_1 6 1 6 1 active
+bridge b5_1 5 1 5 1 active
+bridge b5_8 5 8 5 8 active
+bridge b6_8 6 8 6 8 active
+button round 8 1 b6_1:toggle b5_1:toggle
+button round 3 3 b5_8:open b6_8:open
+button round 6 5 b5_8:close b6_8:close
+button round 14 6 b5_8:toggle b6_8:toggle

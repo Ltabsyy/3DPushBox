@@ -1,0 +1,19 @@
+name 解谜
+hint Bloxorz Stage 27
+grid 15 10
+...####........
+.S.........##..
+...####..####..
+############...
+############..#
+...##wwww.##..#
+.O.wwwwwww##...
+...wwwwwwwww...
+#####wwwwwww...
+#######..######
+end
+bridge b6_9 6 9 6 9 active
+bridge b9_9 9 9 9 9 active
+button x 13 3 b6_9:close b9_9:close
+button round 12 5 b6_9:close
+button round 13 5 b9_9:close

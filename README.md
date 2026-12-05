@@ -2,9 +2,9 @@
 
 用 C++17 + [EGE 25.11](https://xege.org) 从零复刻的 3D 推箱子：一块 1×1×2 的方块在悬浮平台上逐格翻滚，最终要**竖着**落进洞里。
 
-内置 **33 个原版 Bloxorz 关卡**，另有 7 个机制示例关卡在 `levels/demo/`。关卡是 UTF-8 纯文本，可外部编辑。
+内置 **33 个原版 Bloxorz 关卡**，关卡是 UTF-8 纯文本，可外部编辑。
 
-| 选关（33 关分页） | 原版第 1 关 |
+| 选关（33 关分页） | 第 1 关 · 开始 |
 |---|---|
 | ![menu](screenshots/menu.png) | ![level](screenshots/level01.png) |
 | **进场：地图升起** | **方块坠落** |
@@ -25,6 +25,8 @@
 - 桥面可配置无锁 / 锁死展开 / 锁死收回；按钮支持逐桥动作
 - 分裂开关：两个小方块分别传送，A 保留“灵魂”，空格切换、相邻合并
 - 33 个原版关卡全部通过求解器与表现层状态机测试
+- 关卡名称使用中文短标题，副标题统一为 `Bloxorz Stage NN`
+- 机制示例不再单独成关，说明以 `;` 注释保留在对应原版关卡中
 - 选关分页：8 关/页，33 关共 5 页；滚轮、←/→ 和按钮翻页
 - 外置文本关卡（`levels/*.txt`），带格式校验
 - BFS 求解器、规则测试、截图 / 基准工具
@@ -138,8 +140,8 @@ build\3dpushbox.exe
 最小示例：
 
 ```text
-name 第一步
-hint 方向键滚动，让方块竖着落进洞里
+name 开始
+hint Bloxorz Stage 01
 
 grid 10 7
 ##########
@@ -168,7 +170,7 @@ split 7 6 2 4 10 4
 
 ```sh
 build\pushbox_tests.exe levels
-build\pushbox_solve.exe levels\01-original.txt
+build\pushbox_solve.exe levels\15-puzzle.txt
 ```
 
 开发辅助：
@@ -202,7 +204,6 @@ src/
 tests/          规则测试
 tools/          求解器 CLI
 levels/         33 个原版关卡
-levels/demo/    7 个机制示例关卡
 docs/           格式说明
 ```
 
