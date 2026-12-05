@@ -149,6 +149,8 @@ void SceneRenderer::render(core::Framebuffer& fb, const game::Level& lv, const g
 
     if (g.phase == game::Phase::Falling) {
         draw_floor_shatter(lv, g);
+        draw_buttons(lv, g);
+        draw_specials(lv, g);
         draw_box(lv, g);
         return;
     }
@@ -339,7 +341,9 @@ void SceneRenderer::draw_specials(const game::Level& lv, const game::Game& g) {
     const uint32_t metal = core::rgba(142, 146, 150);
     for (const game::SplitDef& s : lv.splits) {
         float cx = s.x + 0.5f, cy = s.y + 0.5f;
-        float z = 0.024f + g.tile_lift(s.x, s.y);
+        float z = 0.024f + ((g.phase == game::Phase::Falling)
+                                ? death_tile_z(g, s.x, s.y)
+                                : g.tile_lift(s.x, s.y));
         // 原版分裂开关是 () 形，不是方形图标。
         arc(cx, cy, 0.30f, 0.105f, 1.75f, 4.53f, dark, z);
         arc(cx, cy, 0.30f, 0.105f, -1.39f, 1.39f, dark, z);
@@ -473,7 +477,9 @@ void SceneRenderer::draw_buttons(const game::Level& lv, const game::Game& g) {
         const game::ButtonDef& b = lv.buttons[i];
         float press = i < g.button_press.size() ? g.button_press[i] : 0.0f;
         float cx = b.x + 0.5f, cy = b.y + 0.5f;
-        float base_z = g.tile_lift(b.x, b.y);
+        float base_z = (g.phase == game::Phase::Falling)
+                           ? death_tile_z(g, b.x, b.y)
+                           : g.tile_lift(b.x, b.y);
         float z = base_z + 0.030f - 0.014f * press;
         bool on = g.button_visual(int(i));
         uint32_t top_col = on ? accent_on : metal;
@@ -604,7 +610,7 @@ void SceneRenderer::draw_box(const game::Level& lv, const game::Game& g) {
             draw_block(g, g.sim.block, false, g.fall_z, 1.0f, false);
             return;
         }
-        const core::Vec3 d = game::dir_vec(g.roll_dir);
+        const core::Vec3 d = game::dir_vec(g.fall_dir);
         core::Vec3 axis{-d.y, d.x, 0.0f};
         float alen = std::sqrt(axis.x * axis.x + axis.y * axis.y);
         if (alen > 1e-4f) {
@@ -629,7 +635,8 @@ void SceneRenderer::draw_box(const game::Level& lv, const game::Game& g) {
     }
     if (g.sim.form == game::Form::Split) {
         if (g.phase == game::Phase::Falling) {
-            const core::Vec3 d = game::dir_vec(g.roll_dir);
+            int fs = (g.fall_small == 0 || g.fall_small == 1) ? g.fall_small : g.sim.active;
+            const core::Vec3 d = game::dir_vec(g.fall_dir);
             core::Vec3 axis{-d.y, d.x, 0.0f};
             float alen = std::sqrt(axis.x * axis.x + axis.y * axis.y);
             if (alen > 1e-4f) {
@@ -638,7 +645,7 @@ void SceneRenderer::draw_box(const game::Level& lv, const game::Game& g) {
             }
             for (int i = 0; i < 2; ++i) {
                 game::Block b{g.sim.small[i].x, g.sim.small[i].y, 1, 1, 1};
-                if (i != g.sim.active) {
+                if (i != fs) {
                     // 非操控的小方块不单独坠落，跟着它所在的地图格一起下沉。
                     draw_block(g, b, false, death_tile_z(g, b.x, b.y), 0.86f, false);
                     continue;

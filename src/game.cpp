@@ -21,6 +21,8 @@ void Game::reset() {
     soul_frame_t = 0.0f;
     fall_z = 0.0f;
     fall_wood = false;
+    fall_small = -1;
+    fall_dir = Dir::PlusX;
     fall_vel = 0.0f;
     moves = 0;
     bridge_anim.resize(level->bridges.size());
@@ -153,6 +155,8 @@ void Game::finish_roll() {
         fall_z = 0.0f;
         fall_vel = 0.0f;
         fall_wood = r.broke_wood;
+        fall_small = r.fall_small;
+        fall_dir = (r.fall_small >= 0) ? r.fall_dir : roll_dir;
         ++deaths;
         death_msg = 1.0f;
     } else {

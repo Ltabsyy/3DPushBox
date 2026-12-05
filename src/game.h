@@ -27,6 +27,8 @@ struct Game {
     float fall_z = 0.0f;
     float fall_vel = 0.0f;
     bool fall_wood = false;
+    int fall_small = -1;
+    Dir fall_dir = Dir::PlusX;
     int deaths = 0;
     int moves = 0;
     float death_msg = 0.0f;

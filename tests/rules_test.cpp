@@ -351,6 +351,24 @@ void test_level_orientation() {
     std::remove(path);
 }
 
+void test_split_bridge_retract() {
+    game::Level lv = flat(9, 5);
+    lv.cells[size_t(1) * 9 + 5] = game::Cell::Void;
+    int bi = add_bridge(lv, {{5, 1}}, true);
+    lv.buttons.push_back({3, 1, false, {L(bi, game::ButtonLink::Close)}});
+    game::SimState st = game::initial_state(lv);
+    st.form = game::Form::Split;
+    st.active = 0;
+    st.small[0] = {2, 1};
+    st.small[1] = {5, 1};
+    st.bridge_active[bi] = 1;
+    st.bridge_locked[bi] = 0;
+    game::StepResult r = game::step(lv, st, game::Dir::PlusX);
+    CHECK(r.kind == game::StepKind::Fall);
+    CHECK(r.fall_small == 1);
+    CHECK(!st.alive);
+}
+
 void test_entry_gate() {
     game::Level lv = flat(9, 5);
     game::Game g;
@@ -428,6 +446,7 @@ int main(int argc, char** argv) {
     test_goal();
     test_bridge_support();
     test_split();
+    test_split_bridge_retract();
     test_level_format();
     test_level_orientation();
     test_entry_gate();

@@ -1,5 +1,6 @@
 #include "sim.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace game {
@@ -113,6 +114,42 @@ void press_button(const Level& lv, SimState& st, size_t i) {
     }
 }
 
+// 桥收回后，站在桥上的小方块要朝桥外滚下去。优先选桥的轴向，
+// 再选第一个当前没有支撑的相邻格。
+Dir bridge_fall_dir(const Level& lv, const SimState& st, const Small& s) {
+    std::vector<Dir> cand;
+    int bi = lv.bridge_at_cell(s.x, s.y);
+    if (bi >= 0 && bi < int(lv.bridges.size())) {
+        int minx = lv.bridges[bi].cells[0].x, maxx = minx;
+        int miny = lv.bridges[bi].cells[0].y, maxy = miny;
+        for (const core::Vec2i& c : lv.bridges[bi].cells) {
+            minx = std::min(minx, c.x);
+            maxx = std::max(maxx, c.x);
+            miny = std::min(miny, c.y);
+            maxy = std::max(maxy, c.y);
+        }
+        if (maxx > minx) {
+            bool left = (s.x - minx <= maxx - s.x);
+            cand.push_back(left ? Dir::MinusX : Dir::PlusX);
+            cand.push_back(left ? Dir::PlusX : Dir::MinusX);
+        } else if (maxy > miny) {
+            bool down = (s.y - miny <= maxy - s.y);
+            cand.push_back(down ? Dir::MinusY : Dir::PlusY);
+            cand.push_back(down ? Dir::PlusY : Dir::MinusY);
+        }
+    }
+    for (Dir d : {Dir::PlusX, Dir::MinusX, Dir::PlusY, Dir::MinusY}) {
+        bool seen = false;
+        for (Dir e : cand) seen = seen || (e == d);
+        if (!seen) cand.push_back(d);
+    }
+    for (Dir d : cand) {
+        core::Vec2i dv = delta(d);
+        if (!solid(lv, st, s.x + dv.x, s.y + dv.y)) return d;
+    }
+    return cand.empty() ? Dir::PlusX : cand[0];
+}
+
 }  // namespace
 
 StepResult step(const Level& lv, SimState& st, Dir d) {
@@ -132,6 +169,8 @@ StepResult step(const Level& lv, SimState& st, Dir d) {
         if (!solid(lv, st, nx, ny)) {
             st.alive = false;
             res.kind = StepKind::Fall;
+            res.fall_small = st.active;
+            res.fall_dir = d;
             return res;
         }
 
@@ -142,6 +181,16 @@ StepResult step(const Level& lv, SimState& st, Dir d) {
                 press_button(lv, st, i);
                 res.buttons.push_back(int(i));
             }
+        }
+
+        // 按钮把桥收回后，站在桥上的另一个小方块会失去支撑，
+        // 朝桥外滚下去，和大方块出界死亡表现一致。
+        if (!solid(lv, st, other.x, other.y)) {
+            st.alive = false;
+            res.kind = StepKind::Fall;
+            res.fall_small = 1 - st.active;
+            res.fall_dir = bridge_fall_dir(lv, st, other);
+            return res;
         }
 
         // 相邻即合并成 1x1x2（朝向由两块的位置决定）
