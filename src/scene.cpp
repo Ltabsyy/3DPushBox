@@ -229,9 +229,31 @@ void SceneRenderer::draw_floor_shatter(const game::Level& lv, const game::Game& 
         for (int x = 0; x < lv.w; ++x) {
             game::Cell c = lv.at(x, y);
             if (c == game::Cell::Void || c == game::Cell::Goal) continue;
-            if (c == game::Cell::Wood &&
-                g.sim.wood_broken[size_t(y) * size_t(lv.w) + size_t(x)] != 0)
+            bool broken_wood =
+                c == game::Cell::Wood &&
+                g.sim.wood_broken[size_t(y) * size_t(lv.w) + size_t(x)] != 0;
+            if (broken_wood && g.fall_wood) {
+                // 被踩碎的木板跟着方块一起直直落下。
+                float z = g.fall_z;
+                float fx = float(x), fy = float(y);
+                core::Vec3 top[4] = {{fx, fy, z}, {fx + 1, fy, z},
+                                     {fx + 1, fy + 1, z}, {fx, fy + 1, z}};
+                quad_uv(r_, top, TEX_WOOD, 0.98f);
+                core::Vec3 s0[4] = {{fx, fy, z}, {fx, fy + 1, z},
+                                    {fx, fy + 1, z + bottom}, {fx, fy, z + bottom}};
+                core::Vec3 s1[4] = {{fx + 1, fy, z}, {fx + 1, fy + 1, z},
+                                    {fx + 1, fy + 1, z + bottom}, {fx + 1, fy, z + bottom}};
+                core::Vec3 s2[4] = {{fx, fy, z}, {fx + 1, fy, z},
+                                    {fx + 1, fy, z + bottom}, {fx, fy, z + bottom}};
+                core::Vec3 s3[4] = {{fx, fy + 1, z}, {fx + 1, fy + 1, z},
+                                    {fx + 1, fy + 1, z + bottom}, {fx, fy + 1, z + bottom}};
+                quad_uv(r_, s0, TEX_WOOD, 0.64f);
+                quad_uv(r_, s1, TEX_WOOD, 0.52f);
+                quad_uv(r_, s2, TEX_WOOD, 0.60f);
+                quad_uv(r_, s3, TEX_WOOD, 0.50f);
                 continue;
+            }
+            if (broken_wood) continue;
             float z = death_tile_z(g, x, y);
             float fx = float(x), fy = float(y);
             int tex = c == game::Cell::Wood ? TEX_WOOD : TEX_STONE;
@@ -577,6 +599,11 @@ void SceneRenderer::draw_box(const game::Level& lv, const game::Game& g) {
         return;
     }
     if (g.phase == game::Phase::Falling && g.sim.form == game::Form::Big) {
+        if (g.fall_wood) {
+            // 踩碎木板导致的死亡不翻滚，直接竖直落下去。
+            draw_block(g, g.sim.block, false, g.fall_z, 1.0f, false);
+            return;
+        }
         const core::Vec3 d = game::dir_vec(g.roll_dir);
         core::Vec3 axis{-d.y, d.x, 0.0f};
         float alen = std::sqrt(axis.x * axis.x + axis.y * axis.y);
@@ -717,7 +744,7 @@ std::vector<ShadowP2> shadow_expand(const std::vector<ShadowP2>& h, float amount
 }
 
 void SceneRenderer::shadow_block(const game::Game& g, const game::Block& b, bool use_roll,
-                                 float alpha) {
+                                 float alpha, float zoff) {
     std::vector<ShadowP2> all_pts, base_pts;
     all_pts.reserve(8);
     base_pts.reserve(4);
@@ -736,6 +763,7 @@ void SceneRenderer::shadow_block(const game::Game& g, const game::Block& b, bool
                     p = g.roll_pivot + g.roll_axis * (along * ca + rel.z * sa) + perp +
                         core::Vec3{0, 0, -along * sa + rel.z * ca};
                 }
+                p.z += zoff;
                 // 平行光从画面后左上方照来：把方块 8 个角沿光线投到地面。
                 p.z = std::max(0.0f, p.z);
                 ShadowP2 sp{p.x + p.z * 0.42f, p.y + p.z * 0.14f};
@@ -768,7 +796,11 @@ void SceneRenderer::shadow_block(const game::Game& g, const game::Block& b, bool
 
 void SceneRenderer::draw_shadow(const game::Level& lv, const game::Game& g) {
     (void)lv;
-    if (g.entry) return;
+    if (g.entry) {
+        if (!g.entry_box_visible()) return;
+        shadow_block(g, g.sim.block, false, 0.82f, g.entry_box_z());
+        return;
+    }
     if (g.split_fx_t > 0.0f) return;
     if (g.sim.form == game::Form::Split) {
         for (int i = 0; i < 2; ++i) {

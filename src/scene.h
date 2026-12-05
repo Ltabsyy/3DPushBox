@@ -35,7 +35,8 @@ private:
                     const core::Vec3& extra_offset = {}, float scale = 1.0f,
                     float alpha = 1.0f);
     void draw_shadow(const game::Level& lv, const game::Game& g);
-    void shadow_block(const game::Game& g, const game::Block& b, bool use_roll, float alpha);
+    void shadow_block(const game::Game& g, const game::Block& b, bool use_roll, float alpha,
+                      float zoff = 0.0f);
     bool floor_at(const game::Level& lv, const game::Game& g, int x, int y) const;
 
     Atlas atlas_;

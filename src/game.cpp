@@ -20,6 +20,7 @@ void Game::reset() {
     split_fx_t = 0.0f;
     soul_frame_t = 0.0f;
     fall_z = 0.0f;
+    fall_wood = false;
     fall_vel = 0.0f;
     moves = 0;
     bridge_anim.resize(level->bridges.size());
@@ -95,12 +96,12 @@ float Game::tile_lift(int x, int y) const {
 
 bool Game::entry_box_visible() const {
     if (!entry) return true;
-    return entry_t >= kEntryMap + kEntryBridge;
+    return entry_t >= kEntryMap;
 }
 
 float Game::entry_box_z() const {
     if (!entry) return 0.0f;
-    const float drop_start = kEntryMap + kEntryBridge;
+    const float drop_start = kEntryMap;
     if (entry_t < drop_start) return 3.6f;
     const float drop_end = drop_start + kEntryDrop;
     if (entry_t < drop_end) {
@@ -151,6 +152,7 @@ void Game::finish_roll() {
         phase_t = 0.0f;
         fall_z = 0.0f;
         fall_vel = 0.0f;
+        fall_wood = r.broke_wood;
         ++deaths;
         death_msg = 1.0f;
     } else {
@@ -186,7 +188,8 @@ void Game::update(float dt) {
             }
             bridge_anim[i] = target;
         }
-        if (entry_t >= bridge_end + kEntryDrop + kEntrySettle) {
+        const float drop_end = kEntryMap + kEntryDrop;
+        if (entry_t >= std::max(bridge_end, drop_end) + kEntrySettle) {
             entry = false;
             for (size_t i = 0; i < bridge_anim.size(); ++i)
                 bridge_anim[i] = sim.bridge_active[i] ? 1.0f : 0.0f;
