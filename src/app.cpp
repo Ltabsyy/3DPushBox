@@ -94,8 +94,10 @@ void App::update(float dt, const platform::Input& in) {
             paused_ = true;
         }
     }
-    if (in.key[platform::KeyR] && !paused_ && game_.phase != game::Phase::Complete)
+    if (in.key[platform::KeyR] && !paused_ && game_.phase != game::Phase::Complete) {
         game_.reset();
+        game_.start_entry();
+    }
 
     if (paused_) return;
 
@@ -115,6 +117,7 @@ void App::start_level(int index) {
     if (index < 0 || index >= int(levels_.size())) return;
     current_ = index;
     game_.set_level(&levels_[index]);
+    game_.start_entry();
     screen_ = Screen::Play;
     paused_ = false;
 }
@@ -127,6 +130,7 @@ void App::apply(const Action& a) {
         case Action::Restart:
             if (current_ >= 0) {
                 game_.reset();
+                game_.start_entry();
                 paused_ = false;
             }
             break;
@@ -138,8 +142,10 @@ void App::apply(const Action& a) {
         case Action::Next:
             if (current_ + 1 < int(levels_.size()))
                 start_level(current_ + 1);
-            else if (current_ >= 0)
+            else if (current_ >= 0) {
                 game_.reset();
+                game_.start_entry();
+            }
             break;
         case Action::Resume:
             paused_ = false;
@@ -353,6 +359,7 @@ void App::render_play() {
 bool App::bench(int frames) {
     if (levels_.empty()) return false;
     start_level(0);
+    game_.skip_entry();
     for (int i = 0; i < 8; ++i) {
         action_ = Action{};
         ui_.mx = ui_.my = -100;
@@ -373,6 +380,7 @@ bool App::bench(int frames) {
 bool App::shot_level(int index, const char* path) {
     if (index < 0 || index >= int(levels_.size())) return false;
     start_level(index);
+    game_.skip_entry();
     action_ = Action{};
     ui_.mx = ui_.my = -100;
     render();
@@ -390,9 +398,20 @@ bool App::shot_menu_page(int page, const char* path) {
     return platform::save_png(path);
 }
 
+bool App::shot_entry(int index, int frames, const char* path) {
+    if (index < 0 || index >= int(levels_.size())) return false;
+    start_level(index);
+    for (int i = 0; i < frames; ++i) game_.update(1.0f / 120.0f);
+    action_ = Action{};
+    ui_.mx = ui_.my = -100;
+    render();
+    return platform::save_png(path);
+}
+
 bool App::shot_win(int index, const char* path) {
     if (index < 0 || index >= int(levels_.size())) return false;
     start_level(index);
+    game_.skip_entry();
     game_.phase = game::Phase::Complete;
     action_ = Action{};
     ui_.mx = ui_.my = -100;
@@ -403,6 +422,7 @@ bool App::shot_win(int index, const char* path) {
 bool App::shot_pause(int index, const char* path) {
     if (index < 0 || index >= int(levels_.size())) return false;
     start_level(index);
+    game_.skip_entry();
     paused_ = true;
     action_ = Action{};
     ui_.mx = ui_.my = -100;
@@ -413,6 +433,7 @@ bool App::shot_pause(int index, const char* path) {
 bool App::shot_roll(int index, int dir, const char* path) {
     if (index < 0 || index >= int(levels_.size())) return false;
     start_level(index);
+    game_.skip_entry();
     const game::Dir dirs[4] = {game::Dir::PlusX, game::Dir::MinusX, game::Dir::PlusY,
                                game::Dir::MinusY};
     game_.move(dirs[dir & 3]);
@@ -427,6 +448,7 @@ bool App::shot_roll(int index, int dir, const char* path) {
 bool App::shot_after(int index, const std::string& moves, const char* path, int settle) {
     if (index < 0 || index >= int(levels_.size())) return false;
     start_level(index);
+    game_.skip_entry();
     for (char c : moves) {
         if (c == 'S' || c == 's') {
             game_.switch_piece();

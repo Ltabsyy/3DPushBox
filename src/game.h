@@ -35,6 +35,20 @@ struct Game {
     std::vector<uint32_t> bridge_flash_color; // 绿色=展开，红色=收回/被锁
     std::vector<float> button_press;
 
+    // 关卡进场：地块升起 -> 默认桥展开 -> 方块坠落 -> 落地晃动
+    bool entry = false;
+    float entry_t = 0.0f;
+    static constexpr float kEntryMap = 0.82f;
+    static constexpr float kEntryBridge = 0.30f;
+    static constexpr float kEntryDrop = 0.38f;
+    static constexpr float kEntrySettle = 0.28f;
+
+    void start_entry();
+    void skip_entry();
+    float tile_lift(int x, int y) const;
+    float entry_box_z() const;
+    bool entry_box_visible() const;
+
     void set_level(const Level* lv);
     void reset();
 

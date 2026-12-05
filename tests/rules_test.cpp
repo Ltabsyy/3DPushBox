@@ -351,6 +351,19 @@ void test_level_orientation() {
     std::remove(path);
 }
 
+void test_entry_gate() {
+    game::Level lv = flat(9, 5);
+    game::Game g;
+    g.set_level(&lv);
+    g.start_entry();
+    CHECK(g.entry);
+    CHECK(!g.move(game::Dir::PlusX));
+    for (int i = 0; i < 260; ++i) g.update(1.0f / 120.0f);
+    CHECK(!g.entry);
+    CHECK(g.phase == game::Phase::Idle);
+    CHECK(g.move(game::Dir::PlusX));
+}
+
 void test_levels(const std::string& dir) {
     std::string err;
     std::vector<game::Level> levels = game::load_levels_dir(dir, &err);
@@ -411,6 +424,7 @@ int main(int argc, char** argv) {
     test_split();
     test_level_format();
     test_level_orientation();
+    test_entry_gate();
     test_levels(dir);
     if (g_fail == 0) std::printf("ALL TESTS PASSED\n");
     else std::printf("%d FAILURES\n", g_fail);

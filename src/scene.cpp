@@ -142,7 +142,7 @@ void SceneRenderer::render(core::Framebuffer& fb, const game::Level& lv, const g
     draw_floor(lv, g);
     draw_bridges(lv, g);
     draw_shadow(lv, g);
-    draw_goal(lv);
+    draw_goal(lv, g);
     draw_specials(lv, g);
     draw_buttons(lv, g);
     draw_bridge_flashes(lv, g);
@@ -173,9 +173,11 @@ void SceneRenderer::draw_floor(const game::Level& lv, const game::Game& g) {
                 g.sim.wood_broken[size_t(y) * size_t(lv.w) + size_t(x)] != 0)
                 continue;
             float fx = float(x), fy = float(y);
+            const float lift = g.tile_lift(x, y);
             int tex = c == game::Cell::Wood ? TEX_WOOD : TEX_STONE;
             float shade = 0.92f + 0.08f * cell_noise(x, y);
-            core::Vec3 p[4] = {{fx, fy, 0}, {fx + 1, fy, 0}, {fx + 1, fy + 1, 0}, {fx, fy + 1, 0}};
+            core::Vec3 p[4] = {{fx, fy, lift}, {fx + 1, fy, lift},
+                               {fx + 1, fy + 1, lift}, {fx, fy + 1, lift}};
             quad_uv(r_, p, tex, shade);
 
             const bool l = !floor_at(lv, g, x - 1, y) && lv.at(x - 1, y) != game::Cell::Goal;
@@ -184,48 +186,54 @@ void SceneRenderer::draw_floor(const game::Level& lv, const game::Game& g) {
             const bool t = !floor_at(lv, g, x, y + 1) && lv.at(x, y + 1) != game::Cell::Goal;
 
             if (l) {
-                core::Vec3 q[4] = {{fx, fy, 0}, {fx, fy + 1, 0}, {fx, fy + 1, bottom}, {fx, fy, bottom}};
+                core::Vec3 q[4] = {{fx, fy, lift}, {fx, fy + 1, lift},
+                                   {fx, fy + 1, bottom + lift}, {fx, fy, bottom + lift}};
                 quad_uv(r_, q, tex, shade * 0.66f);
             }
             if (rr) {
-                core::Vec3 q[4] = {{fx + 1, fy, 0}, {fx + 1, fy + 1, 0},
-                                   {fx + 1, fy + 1, bottom}, {fx + 1, fy, bottom}};
+                core::Vec3 q[4] = {{fx + 1, fy, lift}, {fx + 1, fy + 1, lift},
+                                   {fx + 1, fy + 1, bottom + lift}, {fx + 1, fy, bottom + lift}};
                 quad_uv(r_, q, tex, shade * 0.54f);
             }
             if (b) {
-                core::Vec3 q[4] = {{fx, fy, 0}, {fx + 1, fy, 0},
-                                   {fx + 1, fy, bottom}, {fx, fy, bottom}};
+                core::Vec3 q[4] = {{fx, fy, lift}, {fx + 1, fy, lift},
+                                   {fx + 1, fy, bottom + lift}, {fx, fy, bottom + lift}};
                 quad_uv(r_, q, tex, shade * 0.62f);
             }
             if (t) {
-                core::Vec3 q[4] = {{fx, fy + 1, 0}, {fx + 1, fy + 1, 0},
-                                   {fx + 1, fy + 1, bottom}, {fx, fy + 1, bottom}};
+                core::Vec3 q[4] = {{fx, fy + 1, lift}, {fx + 1, fy + 1, lift},
+                                   {fx + 1, fy + 1, bottom + lift}, {fx, fy + 1, bottom + lift}};
                 quad_uv(r_, q, tex, shade * 0.52f);
             }
         }
     }
 }
 
-void SceneRenderer::draw_goal(const game::Level& lv) {
+void SceneRenderer::draw_goal(const game::Level& lv, const game::Game& g) {
     const float bottom = -0.60f;
     for (int y = 0; y < lv.h; ++y)
         for (int x = 0; x < lv.w; ++x) {
             if (lv.at(x, y) != game::Cell::Goal) continue;
             float x0 = float(x), y0 = float(y), x1 = x0 + 1, y1 = y0 + 1;
-            core::Vec3 wl[4] = {{x0, y0, 0}, {x0, y1, 0}, {x0, y1, bottom}, {x0, y0, bottom}};
-            core::Vec3 wr[4] = {{x1, y0, 0}, {x1, y1, 0}, {x1, y1, bottom}, {x1, y0, bottom}};
-            core::Vec3 wb[4] = {{x0, y0, 0}, {x1, y0, 0}, {x1, y0, bottom}, {x0, y0, bottom}};
-            core::Vec3 wt[4] = {{x0, y1, 0}, {x1, y1, 0}, {x1, y1, bottom}, {x0, y1, bottom}};
+            const float lift = g.tile_lift(x, y);
+            core::Vec3 wl[4] = {{x0, y0, lift}, {x0, y1, lift},
+                                {x0, y1, bottom + lift}, {x0, y0, bottom + lift}};
+            core::Vec3 wr[4] = {{x1, y0, lift}, {x1, y1, lift},
+                                {x1, y1, bottom + lift}, {x1, y0, bottom + lift}};
+            core::Vec3 wb[4] = {{x0, y0, lift}, {x1, y0, lift},
+                                {x1, y0, bottom + lift}, {x0, y0, bottom + lift}};
+            core::Vec3 wt[4] = {{x0, y1, lift}, {x1, y1, lift},
+                                {x1, y1, bottom + lift}, {x0, y1, bottom + lift}};
             quad_uv(r_, wl, TEX_STONE, 0.46f);
             quad_uv(r_, wr, TEX_STONE, 0.46f);
             quad_uv(r_, wb, TEX_STONE, 0.38f);
             quad_uv(r_, wt, TEX_STONE, 0.38f);
-            core::Vec3 pb[4] = {{x0, y0, bottom}, {x1, y0, bottom},
-                                {x1, y1, bottom}, {x0, y1, bottom}};
+            core::Vec3 pb[4] = {{x0, y0, bottom + lift}, {x1, y0, bottom + lift},
+                                {x1, y1, bottom + lift}, {x0, y1, bottom + lift}};
             quad_uv(r_, pb, TEX_GOAL, 1.1f);
 
             // 洞口橙色描边，让目标一眼可见
-            const float rw = 0.055f, rz = 0.012f;
+            const float rw = 0.055f, rz = 0.012f + lift;
             core::Vec3 e0[4] = {{x0, y0, rz}, {x1, y0, rz}, {x1, y0 + rw, rz}, {x0, y0 + rw, rz}};
             core::Vec3 e1[4] = {{x0, y1 - rw, rz}, {x1, y1 - rw, rz}, {x1, y1, rz}, {x0, y1, rz}};
             core::Vec3 e2[4] = {{x0, y0, rz}, {x0 + rw, y0, rz}, {x0 + rw, y1, rz}, {x0, y1, rz}};
@@ -245,7 +253,7 @@ void SceneRenderer::draw_specials(const game::Level& lv, const game::Game& g) {
         r_.quad(q, uv, 0, 1.0f, 4, color);
     };
     auto arc = [&](float cx, float cy, float rad, float width, float a0, float a1,
-                   uint32_t color) {
+                   uint32_t color, float z) {
         const int seg = 10;
         for (int i = 0; i < seg; ++i) {
             float t0 = a0 + (a1 - a0) * float(i) / seg;
@@ -253,26 +261,28 @@ void SceneRenderer::draw_specials(const game::Level& lv, const game::Game& g) {
             float c0 = std::cos(t0), s0 = std::sin(t0);
             float c1 = std::cos(t1), s1 = std::sin(t1);
             float r0 = rad - width * 0.5f, r1 = rad + width * 0.5f;
-            solid({cx + c0 * r0, cy + s0 * r0, 0.024f},
-                  {cx + c1 * r0, cy + s1 * r0, 0.024f},
-                  {cx + c1 * r1, cy + s1 * r1, 0.024f},
-                  {cx + c0 * r1, cy + s0 * r1, 0.024f}, color);
+            solid({cx + c0 * r0, cy + s0 * r0, z},
+                  {cx + c1 * r0, cy + s1 * r0, z},
+                  {cx + c1 * r1, cy + s1 * r1, z},
+                  {cx + c0 * r1, cy + s0 * r1, z}, color);
         }
     };
     const uint32_t dark = core::rgba(43, 45, 48);
     const uint32_t metal = core::rgba(142, 146, 150);
     for (const game::SplitDef& s : lv.splits) {
         float cx = s.x + 0.5f, cy = s.y + 0.5f;
+        float z = 0.024f + g.tile_lift(s.x, s.y);
         // 原版分裂开关是 () 形，不是方形图标。
-        arc(cx, cy, 0.30f, 0.105f, 1.75f, 4.53f, dark);
-        arc(cx, cy, 0.30f, 0.105f, -1.39f, 1.39f, dark);
-        arc(cx, cy, 0.30f, 0.055f, 1.75f, 4.53f, metal);
-        arc(cx, cy, 0.30f, 0.055f, -1.39f, 1.39f, metal);
+        arc(cx, cy, 0.30f, 0.105f, 1.75f, 4.53f, dark, z);
+        arc(cx, cy, 0.30f, 0.105f, -1.39f, 1.39f, dark, z);
+        arc(cx, cy, 0.30f, 0.055f, 1.75f, 4.53f, metal, z + 0.002f);
+        arc(cx, cy, 0.30f, 0.055f, -1.39f, 1.39f, metal, z + 0.002f);
 
         auto spawn_mark = [&](int dx, int dy, float shade) {
             float sx = dx + 0.5f, sy = dy + 0.5f, sh = 0.34f;
-            core::Vec3 q[4] = {{sx - sh, sy - sh, 0.016f}, {sx + sh, sy - sh, 0.016f},
-                               {sx + sh, sy + sh, 0.016f}, {sx - sh, sy + sh, 0.016f}};
+            float zz = 0.016f + g.tile_lift(dx, dy);
+            core::Vec3 q[4] = {{sx - sh, sy - sh, zz}, {sx + sh, sy - sh, zz},
+                               {sx + sh, sy + sh, zz}, {sx - sh, sy + sh, zz}};
             quad_uv(r_, q, TEX_SPAWN, shade);
         };
         spawn_mark(s.ax, s.ay, 1.0f);
@@ -301,6 +311,7 @@ void SceneRenderer::draw_bridges(const game::Level& lv, const game::Game& g) {
         for (int x = 0; x < lv.w; ++x) {
             int bi = lv.bridge_at_cell(x, y);
             if (bi < 0 || bi >= int(g.bridge_anim.size())) continue;
+            if (g.entry && g.entry_t < game::Game::kEntryMap) continue;
             float a = core::clampf(g.bridge_anim[bi], 0.0f, 1.0f);
             // 收起的桥也要画：薄板收在相邻石地板下侧，边缘能看到第二层。
 
@@ -404,7 +415,8 @@ void SceneRenderer::draw_buttons(const game::Level& lv, const game::Game& g) {
         const game::ButtonDef& b = lv.buttons[i];
         float press = i < g.button_press.size() ? g.button_press[i] : 0.0f;
         float cx = b.x + 0.5f, cy = b.y + 0.5f;
-        float z = 0.030f - 0.014f * press;
+        float base_z = g.tile_lift(b.x, b.y);
+        float z = base_z + 0.030f - 0.014f * press;
         bool on = g.button_visual(int(i));
         uint32_t top_col = on ? accent_on : metal;
         uint32_t icon_col = on ? core::rgba(40, 150, 95) : dark;
@@ -425,8 +437,8 @@ void SceneRenderer::draw_buttons(const game::Level& lv, const game::Game& g) {
             for (int k = 0; k < seg; ++k) {
                 float a0 = 2.0f * core::kPi * float(k) / seg;
                 float a1 = 2.0f * core::kPi * float(k + 1) / seg;
-                core::Vec3 p0{cx + std::cos(a0) * 0.34f, cy + std::sin(a0) * 0.34f, 0};
-                core::Vec3 p1{cx + std::cos(a1) * 0.34f, cy + std::sin(a1) * 0.34f, 0};
+                core::Vec3 p0{cx + std::cos(a0) * 0.34f, cy + std::sin(a0) * 0.34f, base_z};
+                core::Vec3 p1{cx + std::cos(a1) * 0.34f, cy + std::sin(a1) * 0.34f, base_z};
                 solid(p0, p1, {p1.x, p1.y, z}, {p0.x, p0.y, z}, dark);
             }
             ring(0.34f, z, dark);
@@ -500,6 +512,11 @@ void SceneRenderer::draw_block(const game::Game& g, const game::Block& b, bool u
 
 void SceneRenderer::draw_box(const game::Level& lv, const game::Game& g) {
     (void)lv;
+    if (g.entry) {
+        if (!g.entry_box_visible()) return;
+        draw_block(g, g.sim.block, false, g.entry_box_z(), 1.0f, false);
+        return;
+    }
     if (g.sim.form == game::Form::Split) {
         // 高空视角下小方块太小，用一圈橙色地环标出当前操控的那个
         {
@@ -634,6 +651,7 @@ void SceneRenderer::shadow_block(const game::Game& g, const game::Block& b, bool
 
 void SceneRenderer::draw_shadow(const game::Level& lv, const game::Game& g) {
     (void)lv;
+    if (g.entry) return;
     if (g.sim.form == game::Form::Split) {
         for (int i = 0; i < 2; ++i) {
             game::Block b{g.sim.small[i].x, g.sim.small[i].y, 1, 1, 1};

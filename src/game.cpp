@@ -15,6 +15,8 @@ void Game::reset() {
     sim = initial_state(*level);
     phase = Phase::Idle;
     phase_t = 0.0f;
+    entry = false;
+    entry_t = 0.0f;
     fall_z = 0.0f;
     fall_vel = 0.0f;
     moves = 0;
@@ -32,7 +34,7 @@ void Game::reset() {
 }
 
 bool Game::move(Dir d) {
-    if (!level || phase != Phase::Idle) return false;
+    if (!level || entry || phase != Phase::Idle) return false;
     roll_dir = d;
     if (sim.form == game::Form::Split) {
         int i = sim.active;
@@ -58,6 +60,50 @@ void Game::switch_piece() {
     if (phase != Phase::Idle) return;
     if (sim.form != game::Form::Split) return;
     sim.active ^= 1;
+}
+
+void Game::start_entry() {
+    if (!level) return;
+    entry = true;
+    entry_t = 0.0f;
+    phase = Phase::Idle;
+    phase_t = 0.0f;
+    bridge_anim.assign(level->bridges.size(), 0.0f);
+}
+
+void Game::skip_entry() {
+    if (!level) return;
+    entry = false;
+    entry_t = kEntryMap + kEntryBridge + kEntryDrop + kEntrySettle;
+    for (size_t i = 0; i < bridge_anim.size(); ++i)
+        bridge_anim[i] = sim.bridge_active[i] ? 1.0f : 0.0f;
+}
+
+float Game::tile_lift(int x, int y) const {
+    if (!entry || entry_t >= kEntryMap) return 0.0f;
+    float span = float(std::max(1, (level ? level->w + level->h : 2)));
+    float delay = 0.30f * float(x + y) / span;
+    float denom = std::max(0.05f, kEntryMap - delay);
+    float p = core::smoothstep((entry_t - delay) / denom);
+    return -(1.0f - p) * 3.0f;
+}
+
+bool Game::entry_box_visible() const {
+    if (!entry) return true;
+    return entry_t >= kEntryMap + kEntryBridge;
+}
+
+float Game::entry_box_z() const {
+    if (!entry) return 0.0f;
+    const float drop_start = kEntryMap + kEntryBridge;
+    if (entry_t < drop_start) return 3.6f;
+    const float drop_end = drop_start + kEntryDrop;
+    if (entry_t < drop_end) {
+        float p = core::smoothstep((entry_t - drop_start) / kEntryDrop);
+        return (1.0f - p) * 3.6f;
+    }
+    float u = entry_t - drop_end;
+    return std::abs(std::sin(u * 26.0f)) * std::exp(-u * 10.0f) * 0.07f;
 }
 
 void Game::finish_roll() {
@@ -109,6 +155,26 @@ void Game::update(float dt) {
     if (death_msg > 0.0f) death_msg -= dt;
     for (float& f : bridge_flash) f = std::max(0.0f, f - dt);
 
+    if (entry) {
+        entry_t += dt;
+        const float map_end = kEntryMap;
+        const float bridge_end = kEntryMap + kEntryBridge;
+        for (size_t i = 0; i < bridge_anim.size(); ++i) {
+            float target = 0.0f;
+            if (entry_t >= map_end && sim.bridge_active[i]) {
+                target = core::smoothstep((entry_t - map_end) / kEntryBridge);
+                if (entry_t >= bridge_end) target = 1.0f;
+            }
+            bridge_anim[i] = target;
+        }
+        if (entry_t >= bridge_end + kEntryDrop + kEntrySettle) {
+            entry = false;
+            for (size_t i = 0; i < bridge_anim.size(); ++i)
+                bridge_anim[i] = sim.bridge_active[i] ? 1.0f : 0.0f;
+        }
+        return;
+    }
+
     for (size_t i = 0; i < bridge_anim.size(); ++i) {
         float target = sim.bridge_active[i] ? 1.0f : 0.0f;
         float speed = 4.5f * dt;
@@ -136,6 +202,7 @@ void Game::update(float dt) {
             fall_z -= fall_vel * dt;
             if (phase_t > 0.95f) {
                 reset();
+                start_entry();
             }
             break;
         case Phase::Winning:

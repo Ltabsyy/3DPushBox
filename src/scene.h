@@ -21,7 +21,7 @@ public:
 private:
     void build_background(int w, int h);
     void draw_floor(const game::Level& lv, const game::Game& g);
-    void draw_goal(const game::Level& lv);
+    void draw_goal(const game::Level& lv, const game::Game& g);
     void draw_specials(const game::Level& lv, const game::Game& g);
     void draw_bridges(const game::Level& lv, const game::Game& g);
     void draw_bridge_flashes(const game::Level& lv, const game::Game& g);
