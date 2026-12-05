@@ -239,12 +239,35 @@ void SceneRenderer::draw_goal(const game::Level& lv) {
 
 void SceneRenderer::draw_specials(const game::Level& lv, const game::Game& g) {
     if (lv.splits.empty()) return;
-    float pulse = 0.95f + 0.05f * std::sin(g.time * 2.4f);
+    const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    auto solid = [&](core::Vec3 a, core::Vec3 b, core::Vec3 c, core::Vec3 d, uint32_t color) {
+        core::Vec3 q[4] = {a, b, c, d};
+        r_.quad(q, uv, 0, 1.0f, 4, color);
+    };
+    auto arc = [&](float cx, float cy, float rad, float width, float a0, float a1,
+                   uint32_t color) {
+        const int seg = 10;
+        for (int i = 0; i < seg; ++i) {
+            float t0 = a0 + (a1 - a0) * float(i) / seg;
+            float t1 = a0 + (a1 - a0) * float(i + 1) / seg;
+            float c0 = std::cos(t0), s0 = std::sin(t0);
+            float c1 = std::cos(t1), s1 = std::sin(t1);
+            float r0 = rad - width * 0.5f, r1 = rad + width * 0.5f;
+            solid({cx + c0 * r0, cy + s0 * r0, 0.024f},
+                  {cx + c1 * r0, cy + s1 * r0, 0.024f},
+                  {cx + c1 * r1, cy + s1 * r1, 0.024f},
+                  {cx + c0 * r1, cy + s0 * r1, 0.024f}, color);
+        }
+    };
+    const uint32_t dark = core::rgba(43, 45, 48);
+    const uint32_t metal = core::rgba(142, 146, 150);
     for (const game::SplitDef& s : lv.splits) {
-        float cx = s.x + 0.5f, cy = s.y + 0.5f, half = 0.46f;
-        core::Vec3 p[4] = {{cx - half, cy - half, 0.014f}, {cx + half, cy - half, 0.014f},
-                           {cx + half, cy + half, 0.014f}, {cx - half, cy + half, 0.014f}};
-        quad_uv(r_, p, TEX_SPLIT, pulse);
+        float cx = s.x + 0.5f, cy = s.y + 0.5f;
+        // 原版分裂开关是 () 形，不是方形图标。
+        arc(cx, cy, 0.30f, 0.105f, 1.75f, 4.53f, dark);
+        arc(cx, cy, 0.30f, 0.105f, -1.39f, 1.39f, dark);
+        arc(cx, cy, 0.30f, 0.055f, 1.75f, 4.53f, metal);
+        arc(cx, cy, 0.30f, 0.055f, -1.39f, 1.39f, metal);
 
         auto spawn_mark = [&](int dx, int dy, float shade) {
             float sx = dx + 0.5f, sy = dy + 0.5f, sh = 0.34f;
@@ -365,30 +388,68 @@ void SceneRenderer::draw_bridge_flashes(const game::Level& lv, const game::Game&
 }
 
 void SceneRenderer::draw_buttons(const game::Level& lv, const game::Game& g) {
+    const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    const uint32_t dark = core::rgba(43, 45, 48);
+    const uint32_t metal = core::rgba(138, 142, 147);
+    const uint32_t metal_hi = core::rgba(166, 169, 173);
+    const uint32_t accent = core::rgba(255, 118, 48);
+    const uint32_t accent_on = core::rgba(92, 255, 164);
+
+    auto solid = [&](core::Vec3 a, core::Vec3 b, core::Vec3 c, core::Vec3 d, uint32_t color) {
+        core::Vec3 q[4] = {a, b, c, d};
+        r_.quad(q, uv, 0, 1.0f, 4, color);
+    };
+
     for (size_t i = 0; i < lv.buttons.size(); ++i) {
         const game::ButtonDef& b = lv.buttons[i];
         float press = i < g.button_press.size() ? g.button_press[i] : 0.0f;
-        float height = 0.11f - 0.07f * press;
         float cx = b.x + 0.5f, cy = b.y + 0.5f;
-        float half = 0.31f;
+        float z = 0.030f - 0.014f * press;
         bool on = g.button_visual(int(i));
-        int top_tex = b.hard ? (on ? TEX_BTN_X_ON : TEX_BTN_X)
-                             : (on ? TEX_BTN_ROUND_ON : TEX_BTN_ROUND);
-        core::Vec3 top[4] = {{cx - half, cy - half, height}, {cx + half, cy - half, height},
-                             {cx + half, cy + half, height}, {cx - half, cy + half, height}};
-        quad_uv(r_, top, top_tex, 1.0f);
-        core::Vec3 s0[4] = {{cx - half, cy - half, height}, {cx - half, cy + half, height},
-                            {cx - half, cy + half, 0}, {cx - half, cy - half, 0}};
-        core::Vec3 s1[4] = {{cx + half, cy - half, height}, {cx + half, cy + half, height},
-                            {cx + half, cy + half, 0}, {cx + half, cy - half, 0}};
-        core::Vec3 s2[4] = {{cx - half, cy - half, height}, {cx + half, cy - half, height},
-                            {cx + half, cy - half, 0}, {cx - half, cy - half, 0}};
-        core::Vec3 s3[4] = {{cx - half, cy + half, height}, {cx + half, cy + half, height},
-                            {cx + half, cy + half, 0}, {cx - half, cy + half, 0}};
-        quad_uv(r_, s0, TEX_BRIDGE, 0.55f);
-        quad_uv(r_, s1, TEX_BRIDGE, 0.50f);
-        quad_uv(r_, s2, TEX_BRIDGE, 0.46f);
-        quad_uv(r_, s3, TEX_BRIDGE, 0.52f);
+        uint32_t top_col = on ? accent_on : metal;
+        uint32_t icon_col = on ? core::rgba(40, 150, 95) : dark;
+
+        if (!b.hard) {
+            // 实心圆按钮：方形石板上嵌入一个低矮金属圆盘。
+            const int seg = 28;
+            auto ring = [&](float rad, float zz, uint32_t color) {
+                for (int k = 0; k < seg; ++k) {
+                    float a0 = 2.0f * core::kPi * float(k) / seg;
+                    float a1 = 2.0f * core::kPi * float(k + 1) / seg;
+                    solid({cx, cy, zz}, {cx + std::cos(a0) * rad, cy + std::sin(a0) * rad, zz},
+                          {cx + std::cos(a1) * rad, cy + std::sin(a1) * rad, zz},
+                          {cx + std::cos(a1) * rad, cy + std::sin(a1) * rad, zz}, color);
+                }
+            };
+            // 圆盘侧壁
+            for (int k = 0; k < seg; ++k) {
+                float a0 = 2.0f * core::kPi * float(k) / seg;
+                float a1 = 2.0f * core::kPi * float(k + 1) / seg;
+                core::Vec3 p0{cx + std::cos(a0) * 0.34f, cy + std::sin(a0) * 0.34f, 0};
+                core::Vec3 p1{cx + std::cos(a1) * 0.34f, cy + std::sin(a1) * 0.34f, 0};
+                solid(p0, p1, {p1.x, p1.y, z}, {p0.x, p0.y, z}, dark);
+            }
+            ring(0.34f, z, dark);
+            ring(0.30f, z + 0.004f, on ? top_col : metal_hi);
+            ring(0.21f, z + 0.008f, on ? top_col : metal);
+            ring(0.075f, z + 0.012f, icon_col);
+        } else {
+            // X 按钮：两根金属斜梁叠成 X。
+            auto beam = [&](float ang, float width, uint32_t color, float zz) {
+                float dx = std::cos(ang), dy = std::sin(ang);
+                float nx = -dy * width, ny = dx * width;
+                float len = 0.36f;
+                core::Vec3 a{cx - dx * len + nx, cy - dy * len + ny, zz};
+                core::Vec3 bb{cx + dx * len + nx, cy + dy * len + ny, zz};
+                core::Vec3 c{cx + dx * len - nx, cy + dy * len - ny, zz};
+                core::Vec3 d{cx - dx * len - nx, cy - dy * len - ny, zz};
+                solid(a, bb, c, d, color);
+            };
+            beam(core::kPi * 0.25f, 0.16f, dark, z);
+            beam(-core::kPi * 0.25f, 0.16f, dark, z);
+            beam(core::kPi * 0.25f, 0.105f, on ? top_col : metal_hi, z + 0.004f);
+            beam(-core::kPi * 0.25f, 0.105f, on ? top_col : metal, z + 0.004f);
+        }
     }
 }
 
