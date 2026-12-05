@@ -1,6 +1,6 @@
 name 开始
 hint Bloxorz Stage 01
-; 演示：方向键 / WASD 滚动；空格用于分裂后的灵魂切换。
+; 演示：方向键 / WASD 滚动。
 grid 10 6
 ...#######
 .S....####
