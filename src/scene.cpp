@@ -149,6 +149,11 @@ void SceneRenderer::render(core::Framebuffer& fb, const game::Level& lv, const g
 
     if (g.phase == game::Phase::Falling) {
         draw_floor_shatter(lv, g);
+        // 半躺着触发按钮时，让桥的收回/展开先短暂播放，再随地图一起消失。
+        if (g.phase_t < 0.42f) {
+            draw_bridges(lv, g);
+            draw_bridge_flashes(lv, g);
+        }
         draw_buttons(lv, g);
         draw_specials(lv, g);
         draw_box(lv, g);

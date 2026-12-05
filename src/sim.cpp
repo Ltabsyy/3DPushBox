@@ -224,6 +224,14 @@ StepResult step(const Level& lv, SimState& st, Dir d) {
         for (int j = 0; j < to.dy; ++j)
             if (!solid(lv, st, to.x + i, to.y + j)) fall = true;
     if (fall) {
+        // 半躺在圆形按钮上掉下去时，也会短暂触发按钮。
+        for (size_t i = 0; i < lv.buttons.size(); ++i) {
+            const ButtonDef& b = lv.buttons[i];
+            if (!b.hard && to.contains(b.x, b.y)) {
+                press_button(lv, st, i);
+                res.buttons.push_back(int(i));
+            }
+        }
         st.alive = false;
         res.kind = StepKind::Fall;
         return res;
