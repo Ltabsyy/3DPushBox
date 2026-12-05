@@ -200,7 +200,7 @@ void Game::update(float dt) {
             phase_t += dt;
             fall_vel += 18.0f * dt;
             fall_z -= fall_vel * dt;
-            if (phase_t > 0.95f) {
+            if (phase_t > 1.15f) {
                 reset();
                 start_entry();
             }

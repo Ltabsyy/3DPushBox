@@ -21,6 +21,7 @@ public:
 private:
     void build_background(int w, int h);
     void draw_floor(const game::Level& lv, const game::Game& g);
+    void draw_floor_shatter(const game::Level& lv, const game::Game& g);
     void draw_goal(const game::Level& lv, const game::Game& g);
     void draw_specials(const game::Level& lv, const game::Game& g);
     void draw_bridges(const game::Level& lv, const game::Game& g);
@@ -28,7 +29,10 @@ private:
     void draw_buttons(const game::Level& lv, const game::Game& g);
     void draw_box(const game::Level& lv, const game::Game& g);
     void draw_block(const game::Game& g, const game::Block& b, bool use_roll, float zoff,
-                    float tint, bool active_marker);
+                    float tint, bool active_marker, float roll_override = -1.0f,
+                    float spin_angle = 0.0f, const core::Vec3& spin_axis = {},
+                    const core::Vec3& spin_center = {},
+                    const core::Vec3& extra_offset = {});
     void draw_shadow(const game::Level& lv, const game::Game& g);
     void shadow_block(const game::Game& g, const game::Block& b, bool use_roll, float alpha);
     bool floor_at(const game::Level& lv, const game::Game& g, int x, int y) const;

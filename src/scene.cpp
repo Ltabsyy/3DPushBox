@@ -46,6 +46,14 @@ float fbm(float x, float y, int octaves) {
     return sum / std::max(norm, 1e-5f);
 }
 
+float death_tile_z(const game::Game& g, int x, int y) {
+    if (g.phase != game::Phase::Falling) return 0.0f;
+    float delay = 0.12f * hash01(x * 17 + 3, y * 23 + 7);
+    float p = core::clampf((g.phase_t - 0.08f - delay) / 0.80f, 0.0f, 1.0f);
+    float speed = 2.0f + 1.6f * hash01(x * 7 + 1, y * 11 + 9);
+    return -p * p * speed;
+}
+
 void quad_uv(Rasterizer& r, const core::Vec3 p[4], int tex, float shade, int mode = 0) {
     const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
     r.quad(p, uv, tex, shade, mode);
@@ -139,6 +147,12 @@ void SceneRenderer::render(core::Framebuffer& fb, const game::Level& lv, const g
     cam_.look(target, core::Vec3{-0.16f, -0.987f, 0.78f}, base_dist * 8.0f, fb.h, 4.8f);
     r_.begin(fb, atlas_, cam_);
 
+    if (g.phase == game::Phase::Falling) {
+        draw_floor_shatter(lv, g);
+        draw_box(lv, g);
+        return;
+    }
+
     draw_floor(lv, g);
     draw_bridges(lv, g);
     draw_shadow(lv, g);
@@ -207,6 +221,38 @@ void SceneRenderer::draw_floor(const game::Level& lv, const game::Game& g) {
             }
         }
     }
+}
+
+void SceneRenderer::draw_floor_shatter(const game::Level& lv, const game::Game& g) {
+    const float bottom = -0.17f;
+    for (int y = 0; y < lv.h; ++y)
+        for (int x = 0; x < lv.w; ++x) {
+            game::Cell c = lv.at(x, y);
+            if (c == game::Cell::Void || c == game::Cell::Goal) continue;
+            if (c == game::Cell::Wood &&
+                g.sim.wood_broken[size_t(y) * size_t(lv.w) + size_t(x)] != 0)
+                continue;
+            float z = death_tile_z(g, x, y);
+            float fx = float(x), fy = float(y);
+            int tex = c == game::Cell::Wood ? TEX_WOOD : TEX_STONE;
+            float shade = 0.92f + 0.08f * cell_noise(x, y);
+            core::Vec3 p4[4] = {{fx, fy, z}, {fx + 1, fy, z},
+                                {fx + 1, fy + 1, z}, {fx, fy + 1, z}};
+            quad_uv(r_, p4, tex, shade);
+            // 每格保持完整，只是以不同延迟/速度竖直下坠。
+            core::Vec3 s0[4] = {{fx, fy, z}, {fx, fy + 1, z},
+                                {fx, fy + 1, z + bottom}, {fx, fy, z + bottom}};
+            core::Vec3 s1[4] = {{fx + 1, fy, z}, {fx + 1, fy + 1, z},
+                                {fx + 1, fy + 1, z + bottom}, {fx + 1, fy, z + bottom}};
+            core::Vec3 s2[4] = {{fx, fy, z}, {fx + 1, fy, z},
+                                {fx + 1, fy, z + bottom}, {fx, fy, z + bottom}};
+            core::Vec3 s3[4] = {{fx, fy + 1, z}, {fx + 1, fy + 1, z},
+                                {fx + 1, fy + 1, z + bottom}, {fx, fy + 1, z + bottom}};
+            quad_uv(r_, s0, tex, shade * 0.66f);
+            quad_uv(r_, s1, tex, shade * 0.54f);
+            quad_uv(r_, s2, tex, shade * 0.62f);
+            quad_uv(r_, s3, tex, shade * 0.52f);
+        }
 }
 
 void SceneRenderer::draw_goal(const game::Level& lv, const game::Game& g) {
@@ -466,19 +512,33 @@ void SceneRenderer::draw_buttons(const game::Level& lv, const game::Game& g) {
 }
 
 void SceneRenderer::draw_block(const game::Game& g, const game::Block& b, bool use_roll,
-                               float zoff, float tint, bool active_marker) {
+                               float zoff, float tint, bool active_marker,
+                               float roll_override, float spin_angle,
+                               const core::Vec3& spin_axis, const core::Vec3& spin_center,
+                               const core::Vec3& extra_offset) {
     auto tf = [&](core::Vec3 p) -> core::Vec3 {
         if (use_roll) {
             core::Vec3 rel = p - g.roll_pivot;
             float along = core::dot(rel, g.roll_axis);
             core::Vec3 perp = rel - g.roll_axis * along;
             perp.z = 0;
-            float a = g.roll_angle();
+            float a = roll_override >= 0.0f ? roll_override : g.roll_angle();
             float ca = std::cos(a), sa = std::sin(a);
             p = g.roll_pivot + g.roll_axis * (along * ca + rel.z * sa) + perp +
                 core::Vec3{0, 0, -along * sa + rel.z * ca};
         }
+        if (spin_angle != 0.0f) {
+            core::Vec3 rel = p - spin_center;
+            float ca = std::cos(spin_angle), sa = std::sin(spin_angle);
+            p = spin_center + rel * ca +
+                core::Vec3{spin_axis.y * rel.z - spin_axis.z * rel.y,
+                           spin_axis.z * rel.x - spin_axis.x * rel.z,
+                           spin_axis.x * rel.y - spin_axis.y * rel.x} *
+                    sa +
+                spin_axis * core::dot(spin_axis, rel) * (1.0f - ca);
+        }
         p.z += zoff;
+        p = p + extra_offset;
         return p;
     };
 
@@ -517,7 +577,47 @@ void SceneRenderer::draw_box(const game::Level& lv, const game::Game& g) {
         draw_block(g, g.sim.block, false, g.entry_box_z(), 1.0f, false);
         return;
     }
+    if (g.phase == game::Phase::Falling && g.sim.form == game::Form::Big) {
+        const core::Vec3 d = game::dir_vec(g.roll_dir);
+        core::Vec3 axis{-d.y, d.x, 0.0f};
+        float alen = std::sqrt(axis.x * axis.x + axis.y * axis.y);
+        if (alen > 1e-4f) {
+            axis.x /= alen;
+            axis.y /= alen;
+        }
+        core::Vec3 center{g.sim.block.x + g.sim.block.dx * 0.5f,
+                          g.sim.block.y + g.sim.block.dy * 0.5f,
+                          g.sim.block.dz * 0.5f};
+        float spin = g.phase_t * core::kPi * 2.4f;
+        core::Vec3 drift = d * (g.phase_t * 1.2f);
+        draw_block(g, g.sim.block, false, g.fall_z, 1.0f, false, -1.0f, spin, axis,
+                   center, drift);
+        return;
+    }
     if (g.sim.form == game::Form::Split) {
+        if (g.phase == game::Phase::Falling) {
+            const core::Vec3 d = game::dir_vec(g.roll_dir);
+            core::Vec3 axis{-d.y, d.x, 0.0f};
+            float alen = std::sqrt(axis.x * axis.x + axis.y * axis.y);
+            if (alen > 1e-4f) {
+                axis.x /= alen;
+                axis.y /= alen;
+            }
+            for (int i = 0; i < 2; ++i) {
+                game::Block b{g.sim.small[i].x, g.sim.small[i].y, 1, 1, 1};
+                if (i != g.sim.active) {
+                    // 非操控的小方块不单独坠落，跟着它所在的地图格一起下沉。
+                    draw_block(g, b, false, death_tile_z(g, b.x, b.y), 0.86f, false);
+                    continue;
+                }
+                core::Vec3 center{b.x + 0.5f, b.y + 0.5f, 0.5f};
+                float spin = g.phase_t * core::kPi * 2.6f;
+                core::Vec3 drift = d * (g.phase_t * 1.2f);
+                draw_block(g, b, false, g.fall_z, 1.12f, false, -1.0f, spin, axis, center,
+                           drift);
+            }
+            return;
+        }
         // 高空视角下小方块太小，用一圈橙色地环标出当前操控的那个
         {
             int a = g.sim.active;
