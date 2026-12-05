@@ -49,6 +49,12 @@ struct Game {
     float entry_box_z() const;
     bool entry_box_visible() const;
 
+    // 分裂反馈：大方块快速上移缩小，灵魂小方块短暂 [] 框选。
+    Block split_from_block;
+    float split_fx_t = 0.0f;
+    static constexpr float kSplitFx = 0.34f;
+    float soul_frame_t = 0.0f;
+
     void set_level(const Level* lv);
     void reset();
 

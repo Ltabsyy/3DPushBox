@@ -449,8 +449,12 @@ bool App::shot_after(int index, const std::string& moves, const char* path, int 
     if (index < 0 || index >= int(levels_.size())) return false;
     start_level(index);
     game_.skip_entry();
-    for (char c : moves) {
+    for (size_t mi = 0; mi < moves.size(); ++mi) {
+        char c = moves[mi];
+        bool more = (mi + 1 < moves.size());
         if (c == 'S' || c == 's') {
+            for (int i = 0; i < 60 && game_.split_fx_t > 0.0f; ++i)
+                game_.update(1.0f / 120.0f);
             game_.switch_piece();
             continue;
         }
@@ -463,6 +467,10 @@ bool App::shot_after(int index, const std::string& moves, const char* path, int 
         }
         game_.move(d);
         while (game_.phase == game::Phase::Rolling) game_.update(1.0f / 120.0f);
+        if (more) {
+            for (int i = 0; i < 60 && game_.split_fx_t > 0.0f; ++i)
+                game_.update(1.0f / 120.0f);
+        }
         if (game_.phase == game::Phase::Falling) break;
         if (game_.phase == game::Phase::Winning) break;
     }

@@ -323,16 +323,6 @@ void SceneRenderer::draw_specials(const game::Level& lv, const game::Game& g) {
         arc(cx, cy, 0.30f, 0.105f, -1.39f, 1.39f, dark, z);
         arc(cx, cy, 0.30f, 0.055f, 1.75f, 4.53f, metal, z + 0.002f);
         arc(cx, cy, 0.30f, 0.055f, -1.39f, 1.39f, metal, z + 0.002f);
-
-        auto spawn_mark = [&](int dx, int dy, float shade) {
-            float sx = dx + 0.5f, sy = dy + 0.5f, sh = 0.34f;
-            float zz = 0.016f + g.tile_lift(dx, dy);
-            core::Vec3 q[4] = {{sx - sh, sy - sh, zz}, {sx + sh, sy - sh, zz},
-                               {sx + sh, sy + sh, zz}, {sx - sh, sy + sh, zz}};
-            quad_uv(r_, q, TEX_SPAWN, shade);
-        };
-        spawn_mark(s.ax, s.ay, 1.0f);
-        spawn_mark(s.bx, s.by, 0.82f);
     }
 }
 
@@ -515,7 +505,7 @@ void SceneRenderer::draw_block(const game::Game& g, const game::Block& b, bool u
                                float zoff, float tint, bool active_marker,
                                float roll_override, float spin_angle,
                                const core::Vec3& spin_axis, const core::Vec3& spin_center,
-                               const core::Vec3& extra_offset) {
+                               const core::Vec3& extra_offset, float scale, float alpha) {
     auto tf = [&](core::Vec3 p) -> core::Vec3 {
         if (use_roll) {
             core::Vec3 rel = p - g.roll_pivot;
@@ -539,6 +529,10 @@ void SceneRenderer::draw_block(const game::Game& g, const game::Block& b, bool u
         }
         p.z += zoff;
         p = p + extra_offset;
+        if (scale != 1.0f) {
+            core::Vec3 c{b.x + b.dx * 0.5f, b.y + b.dy * 0.5f, b.dz * 0.5f};
+            p = c + (p - c) * scale;
+        }
         return p;
     };
 
@@ -549,7 +543,12 @@ void SceneRenderer::draw_block(const game::Game& g, const game::Block& b, bool u
     auto add = [&](core::Vec3 p0, core::Vec3 p1, core::Vec3 p2, core::Vec3 p3, int tex,
                    float shade) {
         core::Vec3 p[4] = {tf(p0), tf(p1), tf(p2), tf(p3)};
-        quad_uv(r_, p, tex, shade);
+        if (alpha >= 0.999f) {
+            quad_uv(r_, p, tex, shade);
+        } else {
+            const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+            r_.quad(p, uv, tex, shade, 5, core::rgba(255, 255, 255, int(alpha * 255.0f)));
+        }
     };
 
     add({x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}, TEX_BLOCK, 1.08f * tint);
@@ -594,6 +593,13 @@ void SceneRenderer::draw_box(const game::Level& lv, const game::Game& g) {
                    center, drift);
         return;
     }
+    if (g.split_fx_t > 0.0f) {
+        float p = 1.0f - g.split_fx_t / game::Game::kSplitFx;
+        // 大方块只向上微移并淡出，不做缩放。
+        draw_block(g, g.split_from_block, false, 0.35f * p, 1.0f, false,
+                   -1.0f, 0.0f, {}, {}, {}, 1.0f, 1.0f - p);
+        return;
+    }
     if (g.sim.form == game::Form::Split) {
         if (g.phase == game::Phase::Falling) {
             const core::Vec3 d = game::dir_vec(g.roll_dir);
@@ -619,21 +625,32 @@ void SceneRenderer::draw_box(const game::Level& lv, const game::Game& g) {
             return;
         }
         // 高空视角下小方块太小，用一圈橙色地环标出当前操控的那个
-        {
-            int a = g.sim.active;
-            float cx = g.sim.small[a].x + 0.5f, cy = g.sim.small[a].y + 0.5f;
-            const float h = 0.62f;
-            core::Vec3 ring[4] = {{cx - h, cy - h, 0.030f}, {cx + h, cy - h, 0.030f},
-                                  {cx + h, cy + h, 0.030f}, {cx - h, cy + h, 0.030f}};
-            quad_uv(r_, ring, TEX_RIM, 0.95f);
-        }
         for (int i = 0; i < 2; ++i) {
             game::Block b{g.sim.small[i].x, g.sim.small[i].y, 1, 1, 1};
             bool moving = g.phase == game::Phase::Rolling && g.rolling_small &&
                           g.roll_small == i;
-            float zoff = (g.phase == game::Phase::Falling && i == g.sim.active) ? g.fall_z : 0.0f;
-            float tint = (i == g.sim.active) ? 1.12f : 0.86f;
-            draw_block(g, b, moving, zoff, tint, i == g.sim.active);
+            draw_block(g, b, moving, 0.0f, 1.0f, false);
+        }
+        if (g.soul_frame_t > 0.0f) {
+            const core::Camera& cam = r_.camera();
+            const game::Small& s = g.sim.small[g.sim.active];
+            core::Vec3 c{s.x + 0.5f, s.y + 0.5f, 0.55f};
+            auto P = [&](float u, float v) {
+                return c + cam.right * u + cam.up * v;
+            };
+            const uint32_t frame_col = core::rgba(255, 246, 228);
+            const float u0 = 0.86f, v0 = 0.68f, th = 0.095f, arm = 0.34f;
+            auto bar = [&](core::Vec3 a, core::Vec3 bb, core::Vec3 cc, core::Vec3 dd) {
+                core::Vec3 q[4] = {a, bb, cc, dd};
+                const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+                r_.quad(q, uv, 0, 1.0f, 4, frame_col);
+            };
+            bar(P(-u0 - th, -v0), P(-u0, -v0), P(-u0, v0), P(-u0 - th, v0));
+            bar(P(-u0, v0 - th), P(-u0 + arm, v0 - th), P(-u0 + arm, v0), P(-u0, v0));
+            bar(P(-u0, -v0), P(-u0 + arm, -v0), P(-u0 + arm, -v0 + th), P(-u0, -v0 + th));
+            bar(P(u0, -v0), P(u0 + th, -v0), P(u0 + th, v0), P(u0, v0));
+            bar(P(u0 - arm, v0 - th), P(u0, v0 - th), P(u0, v0), P(u0 - arm, v0));
+            bar(P(u0 - arm, -v0), P(u0, -v0), P(u0, -v0 + th), P(u0 - arm, -v0 + th));
         }
         return;
     }
@@ -752,6 +769,7 @@ void SceneRenderer::shadow_block(const game::Game& g, const game::Block& b, bool
 void SceneRenderer::draw_shadow(const game::Level& lv, const game::Game& g) {
     (void)lv;
     if (g.entry) return;
+    if (g.split_fx_t > 0.0f) return;
     if (g.sim.form == game::Form::Split) {
         for (int i = 0; i < 2; ++i) {
             game::Block b{g.sim.small[i].x, g.sim.small[i].y, 1, 1, 1};

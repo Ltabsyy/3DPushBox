@@ -154,6 +154,14 @@ void Rasterizer::tri(const ScreenVert& a0, const ScreenVert& b0, const ScreenVer
                     } else if (mode == 4) {
                         float al = shade * float(core::alpha(tint)) / 255.0f;
                         if (al > 0.003f) row[x] = blend_pixel(row[x], tint, al);
+                    } else if (mode == 5) {
+                        // 带全局透明度的纹理，用于方块虚化。
+                        float al = float(core::alpha(tint)) / 255.0f;
+                        if (al > 0.003f) {
+                            uint32_t src = core::shade(atlas_->sample(tex, u, v), shade);
+                            row[x] = blend_pixel(row[x], src, al);
+                            zrow[x] = iz;
+                        }
                     } else {
                         row[x] = core::shade(atlas_->sample(tex, u, v), shade);
                         zrow[x] = iz;

@@ -395,8 +395,13 @@ void test_levels(const std::string& dir) {
         // 同时走一遍表现层状态机（翻滚/分裂/合并/入洞）
         game::Game gtest;
         gtest.set_level(&lv);
+        auto settle_split_fx = [&]() {
+            for (int i = 0; i < 60 && gtest.split_fx_t > 0.0f; ++i)
+                gtest.update(1.0f / 120.0f);
+        };
         for (const game::Move& m : s.moves) {
             if (m.kind == game::Move::Switch) {
+                settle_split_fx();
                 gtest.switch_piece();
                 continue;
             }
@@ -404,6 +409,7 @@ void test_levels(const std::string& dir) {
             int guard = 0;
             while (gtest.phase == game::Phase::Rolling && guard++ < 240)
                 gtest.update(1.0f / 120.0f);
+            settle_split_fx();
             if (gtest.phase == game::Phase::Falling) break;
         }
         for (int i = 0; i < 300 && gtest.phase != game::Phase::Complete; ++i)

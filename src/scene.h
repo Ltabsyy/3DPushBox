@@ -32,7 +32,8 @@ private:
                     float tint, bool active_marker, float roll_override = -1.0f,
                     float spin_angle = 0.0f, const core::Vec3& spin_axis = {},
                     const core::Vec3& spin_center = {},
-                    const core::Vec3& extra_offset = {});
+                    const core::Vec3& extra_offset = {}, float scale = 1.0f,
+                    float alpha = 1.0f);
     void draw_shadow(const game::Level& lv, const game::Game& g);
     void shadow_block(const game::Game& g, const game::Block& b, bool use_roll, float alpha);
     bool floor_at(const game::Level& lv, const game::Game& g, int x, int y) const;

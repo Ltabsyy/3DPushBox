@@ -43,6 +43,7 @@
   - `()` 形双弧（分裂开关）
 - **关卡进场**：地块错峰升起、默认桥最后翻开、方块坠落并轻微晃动，输入在完成后解锁
 - **死亡过场**：方块沿掉落方向翻滚坠落、地图每格以不同延迟竖直下坠，约 1.15 秒后接回进场；分裂时主动小方块单独翻滚坠落，另一个跟着所在石格一起下沉
+- **分身反馈**：分裂时大方块向上微移并淡出消失；两个小方块外观一致，分裂/切换时短暂 `[]` 框选灵魂；地图不显示传送落点
 - Windows DPI 感知，无 EGE 启动 LOGO
 - 中文路径支持
 
@@ -64,14 +65,12 @@
 - 地图每格保持完整，以不同延迟和速度**竖直下坠**，不旋转、不飞散
 - 约 1.15 秒后重开，并接回关卡进场动画
 
-### P1：分身视觉反馈
+### 已完成：分身视觉反馈
 
-目前只有橙色选中框。目标：
-
-- 分裂时灵魂小方块出现 `[]` 框选
-- 切换分身时同样框一下
-- 分裂触发时大方块快速上移、虚化消失
-- 两个小方块稳定后外观一致，只能通过框选判断灵魂
+- 分裂触发时大方块向上微移并淡出消失，不做缩小
+- 两个小方块稳定后外观完全一致，取消常驻橙色选中环
+- 刚分裂和切换分身时，用 `[]` 短暂框住当前灵魂
+- 地图不再显示两个传送落点图标
 
 ### P2：木板与落地细节
 
@@ -87,9 +86,8 @@
 ### 推荐执行顺序
 
 ```text
-1. 分身框选 / 虚化
-2. 木板碎片 / 落地晃动
-3. 纹理朝向、桥组铰链等底层润色
+1. 木板碎片 / 落地晃动
+2. 纹理朝向、桥组铰链等底层润色
 ```
 
 ## 构建
@@ -181,7 +179,7 @@ build\3dpushbox_cli.exe --shot-menu-page 5 screenshots\menu_page5.png
 build\3dpushbox_cli.exe --shot-win 1 screenshots\win.png
 build\3dpushbox_cli.exe --shot-roll 1 R screenshots\roll.png
 build\3dpushbox_cli.exe --shot 29 screenshots\bridge.png
-build\3dpushbox_cli.exe --shot-after 8 RRUS screenshots\split_form.png
+build\3dpushbox_cli.exe --shot-after 8 RRU screenshots\split_form.png
 build\3dpushbox_cli.exe --bench 180
 ```
 

@@ -17,6 +17,8 @@ void Game::reset() {
     phase_t = 0.0f;
     entry = false;
     entry_t = 0.0f;
+    split_fx_t = 0.0f;
+    soul_frame_t = 0.0f;
     fall_z = 0.0f;
     fall_vel = 0.0f;
     moves = 0;
@@ -34,7 +36,7 @@ void Game::reset() {
 }
 
 bool Game::move(Dir d) {
-    if (!level || entry || phase != Phase::Idle) return false;
+    if (!level || entry || split_fx_t > 0.0f || phase != Phase::Idle) return false;
     roll_dir = d;
     if (sim.form == game::Form::Split) {
         int i = sim.active;
@@ -57,15 +59,18 @@ bool Game::move(Dir d) {
 
 void Game::switch_piece() {
     if (!level) return;
-    if (phase != Phase::Idle) return;
+    if (phase != Phase::Idle || entry || split_fx_t > 0.0f) return;
     if (sim.form != game::Form::Split) return;
     sim.active ^= 1;
+    soul_frame_t = 0.55f;
 }
 
 void Game::start_entry() {
     if (!level) return;
     entry = true;
     entry_t = 0.0f;
+    split_fx_t = 0.0f;
+    soul_frame_t = 0.0f;
     phase = Phase::Idle;
     phase_t = 0.0f;
     bridge_anim.assign(level->bridges.size(), 0.0f);
@@ -107,7 +112,13 @@ float Game::entry_box_z() const {
 }
 
 void Game::finish_roll() {
+    SimState before = sim;
     StepResult r = step(*level, sim, roll_dir);
+    if (r.split) {
+        split_from_block = rolled_block(before.block, roll_dir);
+        split_fx_t = kSplitFx;
+        soul_frame_t = 0.0f;
+    }
 
     // 按钮触发的红绿反馈：展开绿、收回/锁死红，闪烁位置在对应桥面/虚空。
     for (int bi : r.buttons) {
@@ -154,6 +165,14 @@ void Game::update(float dt) {
     time += dt;
     if (death_msg > 0.0f) death_msg -= dt;
     for (float& f : bridge_flash) f = std::max(0.0f, f - dt);
+    if (split_fx_t > 0.0f) {
+        split_fx_t -= dt;
+        if (split_fx_t <= 0.0f) {
+            split_fx_t = 0.0f;
+            soul_frame_t = 0.55f;
+        }
+    }
+    if (soul_frame_t > 0.0f) soul_frame_t = std::max(0.0f, soul_frame_t - dt);
 
     if (entry) {
         entry_t += dt;
