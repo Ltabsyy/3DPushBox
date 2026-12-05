@@ -12,6 +12,7 @@ grid 15 10
 .O.##.###.#####
 ...######.##.##
 end
+;这太恐怖了，我已尽可能确认一致
 bridge b10_6 10 6 10 6 active
 bridge b11_6 11 6 11 6 active
 bridge b10_0 10 0 10 0
