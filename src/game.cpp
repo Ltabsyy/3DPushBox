@@ -156,7 +156,7 @@ void Game::finish_roll() {
         fall_vel = 0.0f;
         fall_wood = r.broke_wood;
         fall_small = r.fall_small;
-        fall_dir = (r.fall_small >= 0) ? r.fall_dir : roll_dir;
+        fall_dir = r.fall_dir;
         ++deaths;
         death_msg = 1.0f;
     } else {

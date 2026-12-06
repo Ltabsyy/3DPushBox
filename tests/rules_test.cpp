@@ -366,6 +366,40 @@ void test_fall_button_trigger() {
     CHECK(!st.alive);
 }
 
+void test_fall_side_direction() {
+    {
+        game::Level lv = flat(9, 5);
+        lv.cells[size_t(2) * 9 + 2] = game::Cell::Void;
+        game::SimState st = game::initial_state(lv);
+        st.form = game::Form::Big;
+        st.block = {1, 1, 1, 2, 1};  // 竖躺，向 +X 滚
+        game::StepResult r = game::step(lv, st, game::Dir::PlusX);
+        CHECK(r.kind == game::StepKind::Fall);
+        CHECK(r.fall_dir == game::Dir::PlusY);  // 上方那格是虚空
+    }
+    {
+        game::Level lv = flat(9, 5);
+        lv.cells[size_t(2) * 9 + 2] = game::Cell::Void;
+        game::SimState st = game::initial_state(lv);
+        st.form = game::Form::Big;
+        st.block = {1, 1, 2, 1, 1};  // 横躺，向 +Y 滚
+        game::StepResult r = game::step(lv, st, game::Dir::PlusY);
+        CHECK(r.kind == game::StepKind::Fall);
+        CHECK(r.fall_dir == game::Dir::PlusX);  // 右侧那格是虚空
+    }
+    {
+        game::Level lv = flat(9, 5);
+        lv.cells[size_t(1) * 9 + 2] = game::Cell::Void;
+        lv.cells[size_t(2) * 9 + 2] = game::Cell::Void;
+        game::SimState st = game::initial_state(lv);
+        st.form = game::Form::Big;
+        st.block = {1, 1, 1, 2, 1};  // 竖躺，向 +X 滚
+        game::StepResult r = game::step(lv, st, game::Dir::PlusX);
+        CHECK(r.kind == game::StepKind::Fall);
+        CHECK(r.fall_dir == game::Dir::PlusX);  // 两格都空，保持原方向
+    }
+}
+
 void test_split_bridge_retract() {
     game::Level lv = flat(9, 5);
     lv.cells[size_t(1) * 9 + 5] = game::Cell::Void;
@@ -462,6 +496,7 @@ int main(int argc, char** argv) {
     test_bridge_support();
     test_split();
     test_fall_button_trigger();
+    test_fall_side_direction();
     test_split_bridge_retract();
     test_level_format();
     test_level_orientation();

@@ -150,6 +150,19 @@ Dir bridge_fall_dir(const Level& lv, const SimState& st, const Small& s) {
     return cand.empty() ? Dir::PlusX : cand[0];
 }
 
+// 平躺的大方块如果只有一侧失去支撑，朝缺支撑的那一侧滚下去，
+// 而不是继续沿原来的滚动方向穿过仍然存在的地板。
+Dir unsupported_side_dir(const Block& b, int vx, int vy, Dir fallback) {
+    if (vx < 0) return fallback;
+    const float cx = float(b.x) + b.dx * 0.5f;
+    const float cy = float(b.y) + b.dy * 0.5f;
+    const float px = float(vx) + 0.5f;
+    const float py = float(vy) + 0.5f;
+    if (b.dx > 1 && std::fabs(px - cx) > 0.25f) return px < cx ? Dir::MinusX : Dir::PlusX;
+    if (b.dy > 1 && std::fabs(py - cy) > 0.25f) return py < cy ? Dir::MinusY : Dir::PlusY;
+    return fallback;
+}
+
 }  // namespace
 
 StepResult step(const Level& lv, SimState& st, Dir d) {
@@ -220,10 +233,21 @@ StepResult step(const Level& lv, SimState& st, Dir d) {
     }
 
     bool fall = false;
+    int vx = -1, vy = -1;
+    int fall_count = 0;
     for (int i = 0; i < to.dx; ++i)
         for (int j = 0; j < to.dy; ++j)
-            if (!solid(lv, st, to.x + i, to.y + j)) fall = true;
+            if (!solid(lv, st, to.x + i, to.y + j)) {
+                fall = true;
+                if (fall_count == 0) {
+                    vx = to.x + i;
+                    vy = to.y + j;
+                }
+                ++fall_count;
+            }
     if (fall) {
+        // 只有一侧悬空时朝空的那边翻；两格都悬空则保持原来的滚动方向。
+        res.fall_dir = (fall_count == 1) ? unsupported_side_dir(to, vx, vy, d) : d;
         // 半躺在圆形按钮上掉下去时，也会短暂触发按钮。
         for (size_t i = 0; i < lv.buttons.size(); ++i) {
             const ButtonDef& b = lv.buttons[i];
@@ -244,6 +268,7 @@ StepResult step(const Level& lv, SimState& st, Dir d) {
             st.alive = false;
             res.kind = StepKind::Fall;
             res.broke_wood = true;
+            res.fall_dir = d;
             return res;
         }
     }
