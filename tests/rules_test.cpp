@@ -3,7 +3,9 @@
 #include "sim.h"
 #include "solver.h"
 
+#include <chrono>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -11,6 +13,26 @@
 namespace {
 
 int g_fail = 0;
+
+std::string temp_test_path(const char* tag) {
+    auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const std::string filename =
+        std::string("pushbox_") + tag + "_" + std::to_string(stamp) + ".txt";
+    std::filesystem::path primary = std::filesystem::temp_directory_path() / filename;
+    {
+        std::ofstream probe(primary);
+        if (probe.good()) {
+            probe.close();
+            std::filesystem::remove(primary);
+            return primary.u8string();
+        }
+    }
+    // 某些受限环境会拒绝系统临时目录；退回构建目录，仍然不污染项目根目录。
+    std::filesystem::path fallback = std::filesystem::current_path() / "build" / filename;
+    std::error_code ec;
+    std::filesystem::create_directories(fallback.parent_path(), ec);
+    return fallback.u8string();
+}
 
 #define CHECK(cond)                                                       \
     do {                                                                  \
@@ -282,9 +304,10 @@ void test_split() {
 }
 
 void test_level_format() {
-    const char* path = "tmp_multi_level.txt";
+    std::string path = temp_test_path("format");
     {
-        std::ofstream f(path);
+        std::ofstream f(std::filesystem::u8path(path));
+        CHECK(f.good());
         f << "name multi\n"
              "grid 9 5\n"
              "#########\n"
@@ -296,6 +319,7 @@ void test_level_format() {
              "bridge A 4 1 4 2 lock-open\n"
              "bridge B 4 3 4 3 active lock-closed\n"
              "button round 2 2 A B\n";
+        CHECK(f.good());
     }
     game::Level lv;
     std::string err;
@@ -318,13 +342,48 @@ void test_level_format() {
             CHECK(lv.buttons[0].links[1].action == game::ButtonLink::LockClosed);
         }
     }
-    std::remove(path);
+    std::remove(path.c_str());
+}
+
+void test_bad_level_bounds() {
+    {
+        std::string path = temp_test_path("huge_grid");
+        {
+            std::ofstream f(std::filesystem::u8path(path));
+            CHECK(f.good());
+            f << "grid 2000000000 2000000000\n";
+        }
+        game::Level lv;
+        std::string err;
+        CHECK(!game::load_level_file(path, &lv, &err));
+        std::remove(path.c_str());
+    }
+    {
+        std::string path = temp_test_path("huge_bridge");
+        {
+            std::ofstream f(std::filesystem::u8path(path));
+            CHECK(f.good());
+            f << "grid 5 5\n"
+                 "#####\n"
+                 "#S..#\n"
+                 "#...#\n"
+                 "#..O#\n"
+                 "#####\n"
+                 "end\n"
+                 "bridge B 0 0 2147483647 2147483647\n";
+        }
+        game::Level lv;
+        std::string err;
+        CHECK(!game::load_level_file(path, &lv, &err));
+        std::remove(path.c_str());
+    }
 }
 
 void test_level_orientation() {
-    const char* path = "tmp_orientation_level.txt";
+    std::string path = temp_test_path("orientation");
     {
-        std::ofstream f(path);
+        std::ofstream f(std::filesystem::u8path(path));
+        CHECK(f.good());
         f << "name orient\n"
              "grid 7 6\n"
              "#######\n"
@@ -334,6 +393,7 @@ void test_level_orientation() {
              "#.....#\n"
              "#######\n"
              "end\n";
+        CHECK(f.good());
     }
     game::Level lv;
     std::string err;
@@ -348,7 +408,7 @@ void test_level_orientation() {
         CHECK(lv.at(3, 4) == game::Cell::Stone);
         CHECK(lv.at(3, 2) == game::Cell::Goal);
     }
-    std::remove(path);
+    std::remove(path.c_str());
 }
 
 void test_fall_button_trigger() {
@@ -362,6 +422,20 @@ void test_fall_button_trigger() {
     game::StepResult r = game::step(lv, st, game::Dir::PlusX);
     CHECK(r.kind == game::StepKind::Fall);
     CHECK(r.buttons.size() == 1);
+    CHECK(!st.bridge_active[bi]);
+    CHECK(!st.alive);
+}
+
+void test_button_retract_under_block() {
+    game::Level lv = flat(9, 3);
+    lv.cells[size_t(1) * 9 + 3] = game::Cell::Void;
+    int bi = add_bridge(lv, {{3, 1}}, true);
+    lv.buttons.push_back({2, 1, false, {L(bi, game::ButtonLink::Close)}});
+    game::SimState st = game::initial_state(lv);
+    st.form = game::Form::Big;
+    st.block = {1, 1, 1, 1, 2};
+    game::StepResult r = game::step(lv, st, game::Dir::PlusX);
+    CHECK(r.kind == game::StepKind::Fall);
     CHECK(!st.bridge_active[bi]);
     CHECK(!st.alive);
 }
@@ -496,9 +570,11 @@ int main(int argc, char** argv) {
     test_bridge_support();
     test_split();
     test_fall_button_trigger();
+    test_button_retract_under_block();
     test_fall_side_direction();
     test_split_bridge_retract();
     test_level_format();
+    test_bad_level_bounds();
     test_level_orientation();
     test_entry_gate();
     test_levels(dir);

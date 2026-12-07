@@ -1,8 +1,10 @@
 #include "level.h"
 
 #include <algorithm>
+#include <exception>
 #include <filesystem>
 #include <fstream>
+#include <new>
 #include <sstream>
 
 namespace game {
@@ -136,6 +138,7 @@ bool Level::validate(std::string* error) const {
 }
 
 bool load_level_file(const std::string& path, Level* out, std::string* error) {
+    try {
     std::ifstream f(std::filesystem::u8path(path));
     if (!f) {
         if (error) *error = "无法打开关卡: " + path;
@@ -224,7 +227,8 @@ bool load_level_file(const std::string& path, Level* out, std::string* error) {
             lv.hint = trim(rest);
         } else if (head == "grid") {
             if (!parse_int(ss, grid_w) || !parse_int(ss, grid_h)) return fail("grid 需要宽高");
-            if (grid_w <= 0 || grid_h <= 0) return fail("grid 尺寸无效");
+            if (grid_w < 3 || grid_h < 3) return fail("地图尺寸至少 3x3");
+            if (grid_w > 40 || grid_h > 40) return fail("地图尺寸不能超过 40x40");
             lv.w = grid_w;
             lv.h = grid_h;
             lv.cells.assign(size_t(grid_w) * size_t(grid_h), Cell::Void);
@@ -234,6 +238,12 @@ bool load_level_file(const std::string& path, Level* out, std::string* error) {
             BridgeDef b;
             int x0, y0, x1, y1;
             if (!(ss >> b.name >> x0 >> y0 >> x1 >> y1)) return fail("bridge 参数不足");
+            // 先限制端点，再生成格子，避免巨大跨度造成 OOM/长循环。
+            if (x0 < 0 || y0 < 0 || x1 < 0 || y1 < 0 || x0 >= 40 || y0 >= 40 ||
+                x1 >= 40 || y1 >= 40)
+                return fail("bridge 坐标超出 0..39");
+            if (std::abs(x1 - x0) >= 40 || std::abs(y1 - y0) >= 40)
+                return fail("bridge 跨度过大");
             std::string flag;
             while (ss >> flag) {
                 if (flag == "active" || flag == "on" || flag == "1")
@@ -362,10 +372,18 @@ bool load_level_file(const std::string& path, Level* out, std::string* error) {
     if (!lv.validate(error)) return false;
     *out = std::move(lv);
     return true;
+    } catch (const std::bad_alloc&) {
+        if (error) *error = path + ": 关卡过大，内存不足";
+        return false;
+    } catch (const std::exception& e) {
+        if (error) *error = path + ": " + e.what();
+        return false;
+    }
 }
 
 std::vector<Level> load_levels_dir(const std::string& dir, std::string* error) {
     std::vector<Level> levels;
+    try {
     namespace fs = std::filesystem;
     std::error_code ec;
     fs::path d = fs::u8path(dir);
@@ -393,6 +411,15 @@ std::vector<Level> load_levels_dir(const std::string& dir, std::string* error) {
     if (levels.empty() && error) *error = first_error.empty() ? "关卡目录为空" : first_error;
     else if (error && !first_error.empty()) *error = first_error;
     return levels;
+    } catch (const std::bad_alloc&) {
+        levels.clear();
+        if (error) *error = "关卡目录过大，内存不足";
+        return levels;
+    } catch (const std::exception& e) {
+        levels.clear();
+        if (error) *error = e.what();
+        return levels;
+    }
 }
 
 }  // namespace game

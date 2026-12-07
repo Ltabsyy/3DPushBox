@@ -196,8 +196,14 @@ StepResult step(const Level& lv, SimState& st, Dir d) {
             }
         }
 
-        // 按钮把桥收回后，站在桥上的另一个小方块会失去支撑，
-        // 朝桥外滚下去，和大方块出界死亡表现一致。
+        // 按钮把桥收回后，重新检查两个小方块的支撑。
+        if (!solid(lv, st, cur.x, cur.y)) {
+            st.alive = false;
+            res.kind = StepKind::Fall;
+            res.fall_small = st.active;
+            res.fall_dir = d;
+            return res;
+        }
         if (!solid(lv, st, other.x, other.y)) {
             st.alive = false;
             res.kind = StepKind::Fall;
@@ -281,6 +287,24 @@ StepResult step(const Level& lv, SimState& st, Dir d) {
             press_button(lv, st, i);
             res.buttons.push_back(int(i));
         }
+    }
+
+    // 按钮可能把方块脚下的桥收回，必须在按钮生效后重新检查支撑。
+    int rx = -1, ry = -1, rcount = 0;
+    for (int i = 0; i < to.dx; ++i)
+        for (int j = 0; j < to.dy; ++j)
+            if (!solid(lv, st, to.x + i, to.y + j)) {
+                if (rcount == 0) {
+                    rx = to.x + i;
+                    ry = to.y + j;
+                }
+                ++rcount;
+            }
+    if (rcount > 0) {
+        res.fall_dir = (rcount == 1) ? unsupported_side_dir(to, rx, ry, d) : d;
+        st.alive = false;
+        res.kind = StepKind::Fall;
+        return res;
     }
 
     // 分裂开关：大方块竖着站上去时，两个小方块分别被传送到 A / B 两个目的地

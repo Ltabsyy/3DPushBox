@@ -66,8 +66,8 @@ int App::run() {
         ui_.my = in.my;
         ui_.mouse_down = in.mouse_down;
         ui_.click = in.mouse_click;
-        update(dt, in);
         action_ = Action{};
+        update(dt, in);
         render();
         apply(action_);
         platform::present();
@@ -78,9 +78,33 @@ int App::run() {
 void App::update(float dt, const platform::Input& in) {
     time_ += dt;
     if (screen_ == Screen::Levels) {
-        if (in.key[platform::KeyLeft]) goto_page(level_page_ - 1);
-        if (in.key[platform::KeyRight]) goto_page(level_page_ + 1);
+        int first = level_page_ * kPageSize;
+        int count = std::max(0, std::min(int(levels_.size()), first + kPageSize) - first);
+        if (focus_ < first) focus_ = first;
+        if (focus_ >= first + count) focus_ = first + std::max(0, count - 1);
+        bool left = in.key[platform::KeyLeft];
+        bool right = in.key[platform::KeyRight];
+        bool up = in.key[platform::KeyUp];
+        bool down = in.key[platform::KeyDown];
+        bool enter = in.key[platform::KeyEnter];
+        if (left && !prev_left_) goto_page(level_page_ - 1);
+        if (right && !prev_right_) goto_page(level_page_ + 1);
         if (in.wheel != 0) goto_page(level_page_ + (in.wheel > 0 ? -1 : 1));
+        first = level_page_ * kPageSize;
+        count = std::max(0, std::min(int(levels_.size()), first + kPageSize) - first);
+        int local = std::max(0, std::min(count - 1, focus_ - first));
+        if (count > 0 && up && !prev_up_) focus_ = first + (local + count - 1) % count;
+        if (count > 0 && down && !prev_down_) focus_ = first + (local + 1) % count;
+        if (count > 0 && enter && !prev_enter_) {
+            action_ = Action{};
+            action_.kind = Action::Start;
+            action_.level = focus_;
+        }
+        prev_left_ = left;
+        prev_right_ = right;
+        prev_up_ = up;
+        prev_down_ = down;
+        prev_enter_ = enter;
         return;
     }
     if (current_ < 0) return;
@@ -90,6 +114,9 @@ void App::update(float dt, const platform::Input& in) {
             paused_ = false;
         } else if (game_.phase == game::Phase::Complete) {
             screen_ = Screen::Levels;
+            level_page_ = std::max(0, current_) / kPageSize;
+            focus_ = std::max(0, current_);
+            prev_left_ = prev_right_ = prev_up_ = prev_down_ = prev_enter_ = true;
         } else {
             paused_ = true;
         }
@@ -116,6 +143,7 @@ void App::update(float dt, const platform::Input& in) {
 void App::start_level(int index) {
     if (index < 0 || index >= int(levels_.size())) return;
     current_ = index;
+    focus_ = index;
     game_.set_level(&levels_[index]);
     game_.start_entry();
     screen_ = Screen::Play;
@@ -137,7 +165,14 @@ void App::apply(const Action& a) {
         case Action::Levels:
             screen_ = Screen::Levels;
             paused_ = false;
-            if (current_ >= 0) level_page_ = current_ / kPageSize;
+            prev_left_ = prev_right_ = prev_up_ = prev_down_ = prev_enter_ = true;
+            if (current_ >= 0) {
+                level_page_ = current_ / kPageSize;
+                focus_ = current_;
+            } else {
+                level_page_ = 0;
+                focus_ = 0;
+            }
             break;
         case Action::Next:
             if (current_ + 1 < int(levels_.size()))
@@ -179,6 +214,7 @@ int App::page_count() const {
 
 void App::goto_page(int page) {
     level_page_ = std::max(0, std::min(page, page_count() - 1));
+    focus_ = level_page_ * kPageSize;
 }
 
 void App::render() {
@@ -194,8 +230,8 @@ void App::render_levels() {
     scene_.menu_background(fb_);
     const auto& th = ui_.theme;
     const int pages = page_count();
-    const int first = level_page_ * kPageSize;
-    const int last = std::min(int(levels_.size()), first + kPageSize);
+    int first = level_page_ * kPageSize;
+    int last = std::min(int(levels_.size()), first + kPageSize);
     float x0 = (float(w_) - (4 * 280.0f + 3 * 22.0f)) * 0.5f;
 
     ui::label(ui_, L"3D 推箱子", x0, 40, 48, th.text, kBold);
@@ -226,18 +262,20 @@ void App::render_levels() {
         }
     }
 
+    first = level_page_ * kPageSize;
+    last = std::min(int(levels_.size()), first + kPageSize);
+
     for (int i = first; i < last; ++i) {
         core::Rect r = card_rect(i);
         bool hover = r.contains(ui_.mx, ui_.my);
-        ui::card(ui_, r, 16, hover);
-        if (hover) ui_r_.stroke_round_rect(r, 16, 1.5f, th.accent, 0.85f);
+        bool focused = (i == focus_);
+        ui::card(ui_, r, 16, hover || focused);
+        if (hover || focused) ui_r_.stroke_round_rect(r, 16, focused ? 2.0f : 1.5f, th.accent, 0.85f);
 
         ui::label(ui_, two_digits(i + 1), r.x + 20, r.y + 4, 52, th.accent, kBold);
         ui::label(ui_, names_[size_t(i)], r.x + 20, r.y + 76, 34, th.text, kSemi);
         ui::label(ui_, ellipsize(hints_[size_t(i)], 22, kNormal, r.w - 40), r.x + 20, r.y + 124,
                   22, th.muted, kNormal);
-        ui::label(ui_, hover ? L"开始 →" : L"点击进入", r.x + 20, r.y + 162, 22,
-                  hover ? th.accent : th.muted, kSemi);
 
         if (ui::hit_test(ui_, r).clicked) {
             action_ = Action{};
@@ -253,8 +291,8 @@ void App::render_levels() {
     ui::label(ui_, L"EGE 25.11 · 软件 3D 渲染 · 关卡文件位于 levels/*.txt", 60, float(h_) - 44,
               22, th.muted, kNormal);
     if (pages > 1)
-        ui::label(ui_, L"滚轮 / ← → 翻页", float(w_) - 260, float(h_) - 44, 20, th.muted,
-                  kSemi);
+        ui::label(ui_, L"↑ ↓ 选择 · Enter 进入 · ← → 翻页", float(w_) - 470, float(h_) - 44,
+                  20, th.muted, kSemi);
 }
 
 void App::render_play() {

@@ -24,10 +24,6 @@ void card(Context& c, const core::Rect& r, float radius, bool hovered) {
     g->fill_round_rect(r, radius, hovered ? c.theme.card_hover : c.theme.card,
                        hovered ? 0.94f : 0.88f);
     g->stroke_round_rect(r, radius, 1.0f, c.theme.border, hovered ? 1.0f : 0.72f);
-    if (hovered) {
-        g->fill_round_rect({r.x + 1.0f, r.y + 18.0f, 3.0f, r.h - 36.0f}, 1.5f,
-                           c.theme.accent, 0.9f);
-    }
 }
 
 void button(Context& c, const core::Rect& r, const std::wstring& label_text, bool primary,
