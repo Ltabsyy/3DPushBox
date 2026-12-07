@@ -158,7 +158,6 @@ void Game::finish_roll() {
         fall_small = r.fall_small;
         fall_dir = r.fall_dir;
         ++deaths;
-        death_msg = 1.0f;
     } else {
         phase = Phase::Idle;
         phase_t = 0.0f;
@@ -169,7 +168,6 @@ void Game::update(float dt) {
     if (!level) return;
     if (dt > 0.1f) dt = 0.1f;
     time += dt;
-    if (death_msg > 0.0f) death_msg -= dt;
     for (float& f : bridge_flash) f = std::max(0.0f, f - dt);
     if (split_fx_t > 0.0f) {
         split_fx_t -= dt;

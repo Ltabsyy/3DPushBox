@@ -84,15 +84,16 @@ bool Level::validate(std::string* error) const {
     if (w > 40 || h > 40) return fail("地图尺寸过大");
     if (int(cells.size()) != w * h) return fail("地图数据长度不匹配");
     if (!has_start) return fail("缺少起点 S/H/V");
+    auto start_cell_ok = [&](int x, int y) {
+        return inside(x, y) && at(x, y) == Cell::Stone;
+    };
     if (start.dx > 1 || start.dy > 1) {
         for (int i = 0; i < start.dx; ++i)
             for (int j = 0; j < start.dy; ++j)
-                if (!inside(start.x + i, start.y + j) ||
-                    !base_floor(start.x + i, start.y + j) || at(start.x + i, start.y + j) == Cell::Goal)
-                    return fail("起点压在虚空或洞上");
-    } else if (!inside(start.x, start.y) || !base_floor(start.x, start.y) ||
-               at(start.x, start.y) == Cell::Goal) {
-        return fail("起点压在虚空或洞上");
+                if (!start_cell_ok(start.x + i, start.y + j))
+                    return fail("起点必须在石地板上（不能是木板或洞）");
+    } else if (!start_cell_ok(start.x, start.y)) {
+        return fail("起点必须在石地板上（不能是木板或洞）");
     }
 
     int goals = 0;
@@ -100,8 +101,11 @@ bool Level::validate(std::string* error) const {
         if (c == Cell::Goal) ++goals;
     if (goals == 0) return fail("至少需要一个洞 O");
 
-    for (const auto& b : bridges) {
+    for (size_t i = 0; i < bridges.size(); ++i) {
+        const auto& b = bridges[i];
         if (b.name.empty()) return fail("桥缺少名字");
+        for (size_t j = 0; j < i; ++j)
+            if (bridges[j].name == b.name) return fail("桥名重复: " + b.name);
         if (b.cells.empty()) return fail("桥没有格子");
         for (auto c : b.cells) {
             if (!inside(c.x, c.y)) return fail("桥超出地图: " + b.name);
@@ -118,6 +122,7 @@ bool Level::validate(std::string* error) const {
                 return fail("按钮引用了不存在的桥");
         Cell c = at(b.x, b.y);
         if (c != Cell::Stone && c != Cell::Wood) return fail("按钮必须放在地板上");
+        if (b.hard && c == Cell::Wood) return fail("X 按钮不能放在木板上");
         if (bridge_at_cell(b.x, b.y) >= 0) return fail("按钮不能放在桥面上");
     }
 
@@ -162,12 +167,12 @@ bool load_level_file(const std::string& path, Level* out, std::string* error) {
     while (std::getline(f, line)) {
         ++lineno;
         if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (lineno == 1 && line.size() >= 3 &&
+            static_cast<unsigned char>(line[0]) == 0xEF &&
+            static_cast<unsigned char>(line[1]) == 0xBB &&
+            static_cast<unsigned char>(line[2]) == 0xBF)
+            line.erase(0, 3);
         std::string t = trim(line);
-        if (lineno == 1 && t.size() >= 3 && static_cast<unsigned char>(t[0]) == 0xEF &&
-            static_cast<unsigned char>(t[1]) == 0xBB &&
-            static_cast<unsigned char>(t[2]) == 0xBF)
-            t.erase(0, 3);
-        if (t.empty() || t[0] == ';') continue;
 
         if (in_grid) {
             if (t == "end") {
@@ -175,10 +180,17 @@ bool load_level_file(const std::string& path, Level* out, std::string* error) {
                 if (rows_read != grid_h) return fail("地图行数与 grid 声明不一致");
                 continue;
             }
+            if (t.empty()) {
+                // 空行可忽略；但整行都是空格的合法地图行必须保留前导空格。
+                if (line.empty()) continue;
+            } else if (t[0] == ';') {
+                continue;
+            }
             if (rows_read >= grid_h) return fail("地图行数过多");
-            if (int(t.size()) < grid_w) return fail("地图行太短（需要 " + std::to_string(grid_w) + " 列）");
+            if (int(line.size()) < grid_w)
+                return fail("地图行太短（需要 " + std::to_string(grid_w) + " 列）");
             for (int x = 0; x < grid_w; ++x) {
-                char ch = t[size_t(x)];
+                char ch = line[size_t(x)];
                 Cell c = Cell::Void;
                 switch (ch) {
                     case '#': c = Cell::Void; break;
@@ -213,6 +225,8 @@ bool load_level_file(const std::string& path, Level* out, std::string* error) {
             ++rows_read;
             continue;
         }
+
+        if (t.empty() || t[0] == ';') continue;
 
         std::istringstream ss(t);
         std::string head;

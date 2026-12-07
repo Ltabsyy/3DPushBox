@@ -65,7 +65,8 @@ int run_app(const Config& cfg, bool gui) {
     if (!a.init(cfg.levels_dir, cfg.mode != Config::Run)) {
         std::string msg = a.error().empty() ? "无法加载关卡（levels 目录）" : a.error();
         if (gui)
-            MessageBoxA(nullptr, msg.c_str(), "3D 推箱子", MB_ICONERROR | MB_OK);
+            MessageBoxW(nullptr, platform::to_wide(msg).c_str(), L"3D 推箱子",
+                        MB_ICONERROR | MB_OK);
         else
             std::fprintf(stderr, "%s\n", msg.c_str());
         return 1;
@@ -86,7 +87,8 @@ int run_app(const Config& cfg, bool gui) {
     }
     if (!ok) {
         std::string msg = "截图失败: " + cfg.out;
-        if (gui) MessageBoxA(nullptr, msg.c_str(), "3D 推箱子", MB_ICONERROR);
+        if (gui)
+            MessageBoxW(nullptr, platform::to_wide(msg).c_str(), L"3D 推箱子", MB_ICONERROR);
         else std::fprintf(stderr, "%s\n", msg.c_str());
         return 1;
     }

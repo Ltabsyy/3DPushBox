@@ -20,7 +20,6 @@ namespace {
 
 int g_w = 0, g_h = 0;
 bool g_hidden = false;
-bool g_prev_mouse_down = false;
 std::unordered_map<uint64_t, HFONT> g_fonts;
 
 HFONT font_for(int size, int weight) {
@@ -96,6 +95,25 @@ void poll(Input& in) {
         }
     }
 
+    // EGE 的 kbmsg 只在 Windows 自动重复时再次产生 key_down，按住方向键会先停顿
+    // 一个系统重复延迟。这里直接读取物理按键状态，只在前台窗口时生效。
+    HWND fg = GetForegroundWindow();
+    HWND root = GetAncestor(getHWnd(), GA_ROOT);
+    const bool active = fg && root && (fg == root || GetAncestor(fg, GA_ROOT) == root);
+    if (active) {
+        auto held = [&](int vk, Key k) {
+            if (GetAsyncKeyState(vk) & 0x8000) in.key[k] = true;
+        };
+        held(VK_LEFT, KeyLeft);
+        held(VK_RIGHT, KeyRight);
+        held(VK_UP, KeyUp);
+        held(VK_DOWN, KeyDown);
+        held('A', KeyLeft);
+        held('D', KeyRight);
+        held('W', KeyUp);
+        held('S', KeyDown);
+    }
+
     // 自己取光标位置并转成客户区坐标。EGE 的 mouse_msg.x/y 是屏幕坐标，
     // 直接拿来做 UI 命中会因为窗口位置/缩放而点不中。
     POINT pt{};
@@ -104,13 +122,17 @@ void poll(Input& in) {
     in.mx = float(pt.x);
     in.my = float(pt.y);
 
-    const bool down = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
-    in.mouse_click = down && !g_prev_mouse_down;
-    in.mouse_down = down;
-    g_prev_mouse_down = down;
-
+    // 只接受 EGE 窗口自己的鼠标消息，避免点击穿透到被其他窗口遮挡的游戏客户区。
     while (mousemsg()) {
         mouse_msg m = getmouse();
+        if (m.is_left()) {
+            if (m.is_down()) {
+                in.mouse_click = true;
+                in.mouse_down = true;
+            } else if (m.is_up()) {
+                in.mouse_down = false;
+            }
+        }
         if (m.is_wheel()) in.wheel += m.wheel;
     }
 }

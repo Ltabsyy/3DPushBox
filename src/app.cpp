@@ -273,7 +273,8 @@ void App::render_levels() {
         if (hover || focused) ui_r_.stroke_round_rect(r, 16, focused ? 2.0f : 1.5f, th.accent, 0.85f);
 
         ui::label(ui_, two_digits(i + 1), r.x + 20, r.y + 4, 52, th.accent, kBold);
-        ui::label(ui_, names_[size_t(i)], r.x + 20, r.y + 76, 34, th.text, kSemi);
+        ui::label(ui_, ellipsize(names_[size_t(i)], 34, kSemi, r.w - 40), r.x + 20, r.y + 76,
+                  34, th.text, kSemi);
         ui::label(ui_, ellipsize(hints_[size_t(i)], 22, kNormal, r.w - 40), r.x + 20, r.y + 124,
                   22, th.muted, kNormal);
 
@@ -305,7 +306,8 @@ void App::render_play() {
     ui_r_.fill_rect({0, 0, float(w_), 112}, core::rgba(8, 2, 4), 0.65f);
     ui_r_.fill_rect({0, 112, float(w_), 1}, core::rgba(255, 92, 52), 0.12f);
     ui::label(ui_, L"第 " + two_digits(current_ + 1) + L" 关", 30, 8, 28, th.muted, kSemi);
-    ui::label(ui_, names_[size_t(current_)], 30, 36, 44, th.text, kSemi);
+    ui::label(ui_, ellipsize(names_[size_t(current_)], 44, kSemi, float(w_) - 620), 30, 36,
+              44, th.text, kSemi);
 
     std::wstring moves = L"步数 " + std::to_wstring(game_.moves);
     ui::label(ui_, moves, float(w_) - 540, 44, 28, th.muted, kNormal);
@@ -331,14 +333,6 @@ void App::render_play() {
               float(h_) - 51, 26, th.muted, kNormal);
     ui::label(ui_, L"方向键 / WASD 滚动 · 空格 切换分身 · R 重玩 · Esc 暂停", float(w_) - 730,
               float(h_) - 48, 22, th.muted, kNormal);
-
-    if (game_.death_msg > 0.0f) {
-        float a = core::clampf(game_.death_msg, 0.0f, 1.0f);
-        uint32_t c = core::mix(core::rgba(32, 5, 8), core::rgba(255, 130, 105), a);
-        std::wstring msg = L"掉进虚空了…";
-        float tw = platform::text_width(46, kSemi, msg);
-        platform::draw_text((w_ - tw) * 0.5f, h_ * 0.36f, 46, kSemi, c, msg);
-    }
 
     if (game_.phase == game::Phase::Complete) {
         ui::dim(ui_, 0.66f);

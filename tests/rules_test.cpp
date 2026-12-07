@@ -379,6 +379,82 @@ void test_bad_level_bounds() {
     }
 }
 
+void test_validation_edges() {
+    auto write_file = [](const char* tag, const char* body) {
+        std::string path = temp_test_path(tag);
+        std::ofstream f(std::filesystem::u8path(path));
+        CHECK(f.good());
+        f << body;
+        CHECK(f.good());
+        return path;
+    };
+
+    {
+        std::string path = write_file("leading_space",
+            "name leading\n"
+            "grid 5 5\n"
+            "#####\n"
+            "#S.O#\n"
+            " #   \n"
+            "#####\n"
+            "#####\n"
+            "end\n");
+        game::Level lv;
+        std::string err;
+        CHECK(game::load_level_file(path, &lv, &err));
+        std::remove(path.c_str());
+    }
+    {
+        std::string path = write_file("start_on_wood",
+            "name startwood\n"
+            "grid 5 5\n"
+            "#####\n"
+            "#Hw.#\n"
+            "#...#\n"
+            "#..O#\n"
+            "#####\n"
+            "end\n");
+        game::Level lv;
+        std::string err;
+        CHECK(!game::load_level_file(path, &lv, &err));
+        std::remove(path.c_str());
+    }
+    {
+        std::string path = write_file("duplicate_bridge",
+            "name dupebridge\n"
+            "grid 5 5\n"
+            "#####\n"
+            "#S..#\n"
+            "#...#\n"
+            "#..O#\n"
+            "#####\n"
+            "end\n"
+            "bridge A 3 0 3 0\n"
+            "bridge A 4 0 4 0\n");
+        game::Level lv;
+        std::string err;
+        CHECK(!game::load_level_file(path, &lv, &err));
+        std::remove(path.c_str());
+    }
+    {
+        std::string path = write_file("x_on_wood",
+            "name xonwood\n"
+            "grid 5 5\n"
+            "#####\n"
+            "#S.w#\n"
+            "#...#\n"
+            "#..O#\n"
+            "#####\n"
+            "end\n"
+            "bridge B 4 1 4 1\n"
+            "button x 3 1 B\n");
+        game::Level lv;
+        std::string err;
+        CHECK(!game::load_level_file(path, &lv, &err));
+        std::remove(path.c_str());
+    }
+}
+
 void test_level_orientation() {
     std::string path = temp_test_path("orientation");
     {
@@ -575,6 +651,7 @@ int main(int argc, char** argv) {
     test_split_bridge_retract();
     test_level_format();
     test_bad_level_bounds();
+    test_validation_edges();
     test_level_orientation();
     test_entry_gate();
     test_levels(dir);
