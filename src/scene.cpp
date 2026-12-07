@@ -49,7 +49,7 @@ float fbm(float x, float y, int octaves) {
 float death_tile_z(const game::Game& g, int x, int y) {
     if (g.phase != game::Phase::Falling) return 0.0f;
     float delay = 0.12f * hash01(x * 17 + 3, y * 23 + 7);
-    float p = core::clampf((g.phase_t - 0.08f - delay) / 0.80f, 0.0f, 1.0f);
+    float p = core::clampf((g.phase_t - g.shatter_start() - delay) / 0.80f, 0.0f, 1.0f);
     float speed = 2.0f + 1.6f * hash01(x * 7 + 1, y * 11 + 9);
     return -p * p * speed;
 }
@@ -149,8 +149,9 @@ void SceneRenderer::render(core::Framebuffer& fb, const game::Level& lv, const g
 
     if (g.phase == game::Phase::Falling) {
         draw_floor_shatter(lv, g);
-        // 半躺着触发按钮时，让桥的收回/展开先短暂播放，再随地图一起消失。
-        if (g.phase_t < 0.42f) {
+        // 半躺着触发按钮时，让桥的收回/展开先短暂播放；
+        // 塌陷一开始桥立即消失，避免收起的桥穿模或展开的桥悬空。
+        if (g.phase_t < g.shatter_start()) {
             draw_bridges(lv, g);
             draw_bridge_flashes(lv, g);
         }

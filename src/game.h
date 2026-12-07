@@ -29,6 +29,9 @@ struct Game {
     bool fall_wood = false;
     int fall_small = -1;
     Dir fall_dir = Dir::PlusX;
+    float death_hold = 0.0f;  // 兼容字段；桥在塌陷开始时立即隐藏
+
+    float shatter_start() const { return 0.08f; }
     int deaths = 0;
     int moves = 0;
     float death_msg = 0.0f;

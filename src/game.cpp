@@ -203,7 +203,7 @@ void Game::update(float dt) {
 
     for (size_t i = 0; i < bridge_anim.size(); ++i) {
         float target = sim.bridge_active[i] ? 1.0f : 0.0f;
-        float speed = 4.5f * dt;
+        float speed = (phase == Phase::Falling ? 12.0f : 4.5f) * dt;
         if (bridge_anim[i] < target) bridge_anim[i] = std::min(target, bridge_anim[i] + speed);
         else if (bridge_anim[i] > target) bridge_anim[i] = std::max(target, bridge_anim[i] - speed);
     }
