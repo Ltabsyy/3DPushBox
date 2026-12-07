@@ -390,22 +390,39 @@ void App::render_play() {
 
 bool App::bench(int frames) {
     if (levels_.empty()) return false;
-    start_level(0);
-    game_.skip_entry();
-    for (int i = 0; i < 8; ++i) {
-        action_ = Action{};
-        ui_.mx = ui_.my = -100;
-        render();
+    frames = std::max(1, frames);
+    int total_frames = 0;
+    double total_ms = 0.0;
+    double worst_ms = 0.0;
+    int worst_level = 0;
+    for (int i = 0; i < int(levels_.size()); ++i) {
+        start_level(i);
+        game_.skip_entry();
+        for (int warm = 0; warm < 6; ++warm) {
+            action_ = Action{};
+            ui_.mx = ui_.my = -100;
+            render();
+        }
+        double t0 = platform::now();
+        for (int f = 0; f < frames; ++f) {
+            action_ = Action{};
+            ui_.mx = ui_.my = -100;
+            render();
+        }
+        double dt = platform::now() - t0;
+        double ms = dt * 1000.0 / frames;
+        std::printf("bench level %02d: %6.2f ms/frame (%4.0f fps)\n", i + 1, ms,
+                    frames / std::max(1e-6, dt));
+        total_frames += frames;
+        total_ms += dt * 1000.0;
+        if (ms > worst_ms) {
+            worst_ms = ms;
+            worst_level = i + 1;
+        }
     }
-    double t0 = platform::now();
-    for (int i = 0; i < frames; ++i) {
-        action_ = Action{};
-        ui_.mx = ui_.my = -100;
-        render();
-    }
-    double dt = platform::now() - t0;
-    std::printf("bench: %d frames, %.2f ms/frame (%.0f fps)\n", frames,
-                dt * 1000.0 / std::max(1, frames), frames / std::max(1e-6, dt));
+    std::printf("bench: %d levels x %d frames, avg %.2f ms/frame (%.0f fps), worst level %02d %.2f ms\n",
+                int(levels_.size()), frames, total_ms / std::max(1, total_frames),
+                total_frames / std::max(1e-6, total_ms / 1000.0), worst_level, worst_ms);
     return true;
 }
 

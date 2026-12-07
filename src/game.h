@@ -31,7 +31,6 @@ struct Game {
     Dir fall_dir = Dir::PlusX;
 
     float shatter_start() const { return 0.08f; }
-    int deaths = 0;
     int moves = 0;
 
     std::vector<float> bridge_anim;
@@ -53,7 +52,7 @@ struct Game {
     float entry_box_z() const;
     bool entry_box_visible() const;
 
-    // 分裂反馈：大方块快速上移缩小，灵魂小方块短暂 [] 框选。
+    // 分裂反馈：大方块上移淡出，灵魂小方块短暂 [] 框选。
     Block split_from_block;
     float split_fx_t = 0.0f;
     static constexpr float kSplitFx = 0.34f;
@@ -70,8 +69,6 @@ struct Game {
     float roll_angle() const;
     float win_sink() const;
     bool button_visual(int index) const;
-    bool bridge_visual_active(int index) const { return sim.bridge_active[index] != 0; }
-
 private:
     void finish_roll();
 };

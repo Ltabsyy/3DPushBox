@@ -64,9 +64,6 @@ struct Level {
         if (x < 0 || y < 0 || x >= w || y >= h) return Cell::Void;
         return cells[size_t(y) * size_t(w) + size_t(x)];
     }
-    void set_at(int x, int y, Cell c) {
-        if (x >= 0 && y >= 0 && x < w && y < h) cells[size_t(y) * size_t(w) + size_t(x)] = c;
-    }
     bool inside(int x, int y) const { return x >= 0 && y >= 0 && x < w && y < h; }
     int bridge_index(const std::string& n) const;
     int bridge_at_cell(int x, int y) const {

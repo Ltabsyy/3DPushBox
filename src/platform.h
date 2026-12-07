@@ -15,8 +15,6 @@ enum Key {
     KeyEsc,
     KeyR,
     KeyEnter,
-    KeyN,
-    KeyM,
     KeyCount
 };
 
@@ -30,7 +28,6 @@ struct Input {
 };
 
 bool init(int width, int height, const char* caption, bool hidden = false);
-void shutdown();
 uint32_t* pixels();
 int width();
 int height();

@@ -129,11 +129,8 @@ void SceneRenderer::menu_background(core::Framebuffer& fb) {
     fb.clear_depth();
 }
 
-void SceneRenderer::render(core::Framebuffer& fb, const game::Level& lv, const game::Game& g) {    if (atlas_.px.empty()) atlas_.build();
-    if (lv.w != level_w_ || lv.h != level_h_) {
-        level_w_ = lv.w;
-        level_h_ = lv.h;
-    }
+void SceneRenderer::render(core::Framebuffer& fb, const game::Level& lv, const game::Game& g) {
+    if (atlas_.px.empty()) atlas_.build();
     build_background(fb.w, fb.h);
     std::memcpy(fb.px, bg_.data(), size_t(fb.w) * size_t(fb.h) * 4);
     fb.clear_depth();
@@ -471,7 +468,6 @@ void SceneRenderer::draw_buttons(const game::Level& lv, const game::Game& g) {
     const uint32_t dark = core::rgba(43, 45, 48);
     const uint32_t metal = core::rgba(138, 142, 147);
     const uint32_t metal_hi = core::rgba(166, 169, 173);
-    const uint32_t accent = core::rgba(255, 118, 48);
     const uint32_t accent_on = core::rgba(92, 255, 164);
 
     auto solid = [&](core::Vec3 a, core::Vec3 b, core::Vec3 c, core::Vec3 d, uint32_t color) {
@@ -536,17 +532,16 @@ void SceneRenderer::draw_buttons(const game::Level& lv, const game::Game& g) {
 }
 
 void SceneRenderer::draw_block(const game::Game& g, const game::Block& b, bool use_roll,
-                               float zoff, float tint, bool active_marker,
-                               float roll_override, float spin_angle,
+                               float zoff, float tint, float spin_angle,
                                const core::Vec3& spin_axis, const core::Vec3& spin_center,
-                               const core::Vec3& extra_offset, float scale, float alpha) {
+                               const core::Vec3& extra_offset, float alpha) {
     auto tf = [&](core::Vec3 p) -> core::Vec3 {
         if (use_roll) {
             core::Vec3 rel = p - g.roll_pivot;
             float along = core::dot(rel, g.roll_axis);
             core::Vec3 perp = rel - g.roll_axis * along;
             perp.z = 0;
-            float a = roll_override >= 0.0f ? roll_override : g.roll_angle();
+            float a = g.roll_angle();
             float ca = std::cos(a), sa = std::sin(a);
             p = g.roll_pivot + g.roll_axis * (along * ca + rel.z * sa) + perp +
                 core::Vec3{0, 0, -along * sa + rel.z * ca};
@@ -563,10 +558,6 @@ void SceneRenderer::draw_block(const game::Game& g, const game::Block& b, bool u
         }
         p.z += zoff;
         p = p + extra_offset;
-        if (scale != 1.0f) {
-            core::Vec3 c{b.x + b.dx * 0.5f, b.y + b.dy * 0.5f, b.dz * 0.5f};
-            p = c + (p - c) * scale;
-        }
         return p;
     };
 
@@ -592,28 +583,19 @@ void SceneRenderer::draw_block(const game::Game& g, const game::Block& b, bool u
     add({x0, y0, 0}, {x1, y0, 0}, {x1, y0, z1}, {x0, y0, z1}, TEX_BLOCK, 0.99f * tint);
     // 底面：翻滚时会露出来，补上才不会看到方块内部。
     add({x0, y0, 0}, {x1, y0, 0}, {x1, y1, 0}, {x0, y1, 0}, TEX_BLOCK_BOTTOM, 0.95f * tint);
-
-    if (active_marker) {
-        const float rz = z1 + 0.014f;
-        const float w = 0.05f;
-        add({x0, y0, rz}, {x1, y0, rz}, {x1, y0 + w, rz}, {x0, y0 + w, rz}, TEX_RIM, 1.1f);
-        add({x0, y1 - w, rz}, {x1, y1 - w, rz}, {x1, y1, rz}, {x0, y1, rz}, TEX_RIM, 0.95f);
-        add({x0, y0, rz}, {x0 + w, y0, rz}, {x0 + w, y1, rz}, {x0, y1, rz}, TEX_RIM, 1.0f);
-        add({x1 - w, y0, rz}, {x1, y0, rz}, {x1, y1, rz}, {x1 - w, y1, rz}, TEX_RIM, 0.9f);
-    }
 }
 
 void SceneRenderer::draw_box(const game::Level& lv, const game::Game& g) {
     (void)lv;
     if (g.entry) {
         if (!g.entry_box_visible()) return;
-        draw_block(g, g.sim.block, false, g.entry_box_z(), 1.0f, false);
+        draw_block(g, g.sim.block, false, g.entry_box_z(), 1.0f);
         return;
     }
     if (g.phase == game::Phase::Falling && g.sim.form == game::Form::Big) {
         if (g.fall_wood) {
             // 踩碎木板导致的死亡不翻滚，直接竖直落下去。
-            draw_block(g, g.sim.block, false, g.fall_z, 1.0f, false);
+            draw_block(g, g.sim.block, false, g.fall_z, 1.0f);
             return;
         }
         const core::Vec3 d = game::dir_vec(g.fall_dir);
@@ -628,15 +610,13 @@ void SceneRenderer::draw_box(const game::Level& lv, const game::Game& g) {
                           g.sim.block.dz * 0.5f};
         float spin = g.phase_t * core::kPi * 2.4f;
         core::Vec3 drift = d * (g.phase_t * 1.2f);
-        draw_block(g, g.sim.block, false, g.fall_z, 1.0f, false, -1.0f, spin, axis,
-                   center, drift);
+        draw_block(g, g.sim.block, false, g.fall_z, 1.0f, spin, axis, center, drift);
         return;
     }
     if (g.split_fx_t > 0.0f) {
         float p = 1.0f - g.split_fx_t / game::Game::kSplitFx;
         // 大方块只向上微移并淡出，不做缩放。
-        draw_block(g, g.split_from_block, false, 0.35f * p, 1.0f, false,
-                   -1.0f, 0.0f, {}, {}, {}, 1.0f, 1.0f - p);
+        draw_block(g, g.split_from_block, false, 0.35f * p, 1.0f, 0.0f, {}, {}, {}, 1.0f - p);
         return;
     }
     if (g.sim.form == game::Form::Split) {
@@ -653,14 +633,13 @@ void SceneRenderer::draw_box(const game::Level& lv, const game::Game& g) {
                 game::Block b{g.sim.small[i].x, g.sim.small[i].y, 1, 1, 1};
                 if (i != fs) {
                     // 非操控的小方块不单独坠落，跟着它所在的地图格一起下沉。
-                    draw_block(g, b, false, death_tile_z(g, b.x, b.y), 0.86f, false);
+                    draw_block(g, b, false, death_tile_z(g, b.x, b.y), 0.86f);
                     continue;
                 }
                 core::Vec3 center{b.x + 0.5f, b.y + 0.5f, 0.5f};
                 float spin = g.phase_t * core::kPi * 2.6f;
                 core::Vec3 drift = d * (g.phase_t * 1.2f);
-                draw_block(g, b, false, g.fall_z, 1.12f, false, -1.0f, spin, axis, center,
-                           drift);
+                draw_block(g, b, false, g.fall_z, 1.12f, spin, axis, center, drift);
             }
             return;
         }
@@ -669,7 +648,7 @@ void SceneRenderer::draw_box(const game::Level& lv, const game::Game& g) {
             game::Block b{g.sim.small[i].x, g.sim.small[i].y, 1, 1, 1};
             bool moving = g.phase == game::Phase::Rolling && g.rolling_small &&
                           g.roll_small == i;
-            draw_block(g, b, moving, 0.0f, 1.0f, false);
+            draw_block(g, b, moving, 0.0f, 1.0f);
         }
         if (g.soul_frame_t > 0.0f) {
             const core::Camera& cam = r_.camera();
@@ -699,7 +678,7 @@ void SceneRenderer::draw_box(const game::Level& lv, const game::Game& g) {
     if (g.phase == game::Phase::Falling) zoff = g.fall_z;
     else if (g.phase == game::Phase::Winning || g.phase == game::Phase::Complete)
         zoff = g.win_sink();
-    draw_block(g, g.sim.block, g.phase == game::Phase::Rolling, zoff, 1.0f, false);
+    draw_block(g, g.sim.block, g.phase == game::Phase::Rolling, zoff, 1.0f);
 }
 
 struct ShadowP2 {

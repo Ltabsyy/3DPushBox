@@ -12,18 +12,10 @@ enum TexId {
     TEX_STONE = 0,
     TEX_WOOD = 1,
     TEX_BLOCK = 2,
-    TEX_PIT = 3,
-    TEX_BTN_ROUND = 4,
-    TEX_BTN_X = 5,
-    TEX_BTN_ROUND_ON = 6,
-    TEX_BTN_X_ON = 7,
-    TEX_BRIDGE = 8,
-    TEX_GOAL = 9,
-    TEX_RIM = 10,
-    TEX_SPLIT = 11,
-    TEX_SPAWN = 12,
-    TEX_BLOCK_BOTTOM = 13,
-    TEX_COUNT = 14
+    TEX_BRIDGE = 3,
+    TEX_GOAL = 4,
+    TEX_RIM = 5,
+    TEX_BLOCK_BOTTOM = 6
 };
 
 constexpr int kTile = 128;

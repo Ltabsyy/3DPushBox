@@ -55,8 +55,6 @@ bool init(int width, int height, const char* caption, bool hidden) {
     return getbuffer(static_cast<PIMAGE>(nullptr)) != nullptr;
 }
 
-void shutdown() { closegraph(); }
-
 uint32_t* pixels() { return getbuffer(static_cast<PIMAGE>(nullptr)); }
 int width() { return g_w; }
 int height() { return g_h; }
@@ -89,8 +87,6 @@ void poll(Input& in) {
             case 'S': case 's': in.key[KeyDown] = true; break;
             case 'D': case 'd': in.key[KeyRight] = true; break;
             case 'R': case 'r': in.key[KeyR] = true; break;
-            case 'N': case 'n': in.key[KeyN] = true; break;
-            case 'M': case 'm': in.key[KeyM] = true; break;
             default: break;
         }
     }

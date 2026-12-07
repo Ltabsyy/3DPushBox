@@ -96,7 +96,6 @@ void Rasterizer::tri(const ScreenVert& a0, const ScreenVert& b0, const ScreenVer
     if (minx > maxx || miny > maxy) return;
 
     const float inv_area = 1.0f / area;
-    const float inv_iz = 1.0f;  // 占位，保持命名清晰
 
     // 边函数 e0 = edge(b->c), e1 = edge(c->a), e2 = edge(a->b)
     const float px0 = float(minx) + 0.5f;
@@ -107,7 +106,6 @@ void Rasterizer::tri(const ScreenVert& a0, const ScreenVert& b0, const ScreenVer
     const float e0_dx = -(c.y - b.y), e0_dy = (c.x - b.x);
     const float e1_dx = -(a.y - c.y), e1_dy = (a.x - c.x);
     const float e2_dx = -(b.y - a.y), e2_dy = (b.x - a.x);
-    (void)inv_iz;
 
     for (int y = miny; y <= maxy; ++y) {
         float e0 = e0_row, e1 = e1_row, e2 = e2_row;
@@ -221,23 +219,6 @@ void Rasterizer::stroke_round_rect(const core::Rect& r, float radius, float widt
         for (int x = x0; x < x1; ++x) {
             float d = sd_round_box(float(x) + 0.5f, float(y) + 0.5f, cx, cy, hw, hh, rad);
             float cov = core::clampf(0.5f - (std::fabs(d) - width * 0.5f), 0.0f, 1.0f);
-            if (cov > 0.0f) row[x] = blend_pixel(row[x], color, a0 * cov);
-        }
-    }
-}
-
-void Rasterizer::fill_circle(float cx, float cy, float radius, uint32_t color, float alpha) {
-    int x0 = std::max(0, int(std::floor(cx - radius - 1)));
-    int y0 = std::max(0, int(std::floor(cy - radius - 1)));
-    int x1 = std::min(fb_->w, int(std::ceil(cx + radius + 1)));
-    int y1 = std::min(fb_->h, int(std::ceil(cy + radius + 1)));
-    float a0 = alpha * float(core::alpha(color)) / 255.0f;
-    for (int y = y0; y < y1; ++y) {
-        uint32_t* row = fb_->px + size_t(y) * fb_->w;
-        for (int x = x0; x < x1; ++x) {
-            float dx = float(x) + 0.5f - cx, dy = float(y) + 0.5f - cy;
-            float d = std::sqrt(dx * dx + dy * dy) - radius;
-            float cov = core::clampf(0.5f - d, 0.0f, 1.0f);
             if (cov > 0.0f) row[x] = blend_pixel(row[x], color, a0 * cov);
         }
     }

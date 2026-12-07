@@ -173,8 +173,6 @@ StepResult step(const Level& lv, SimState& st, Dir d) {
         Small& other = st.small[1 - st.active];
         core::Vec2i dv = delta(d);
         int nx = cur.x + dv.x, ny = cur.y + dv.y;
-        res.from = {cur.x, cur.y, 1, 1, 1};
-        res.to = {nx, ny, 1, 1, 1};
 
         if (nx == other.x && ny == other.y) return res;  // 被另一块挡住
         cur = {nx, ny};
@@ -222,14 +220,11 @@ StepResult step(const Level& lv, SimState& st, Dir d) {
             }
             st.form = Form::Big;
             st.active = 0;
-            res.merge = true;
         }
         return res;
     }
 
     Block to = rolled_block(st.block, d);
-    res.from = st.block;
-    res.to = to;
     st.block = to;
 
     if (to.standing() && lv.at(to.x, to.y) == Cell::Goal) {

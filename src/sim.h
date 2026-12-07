@@ -70,10 +70,8 @@ struct StepResult {
     StepKind kind = StepKind::Ok;
     bool broke_wood = false;
     bool split = false;
-    bool merge = false;
     int fall_small = -1;       // 分裂状态下掉落的小方块；-1 表示大方块
     Dir fall_dir = Dir::PlusX;  // 掉落时朝哪一侧翻滚
-    Block from, to;
     std::vector<int> buttons;  // 本次移动实际踩到的按钮
 };
 

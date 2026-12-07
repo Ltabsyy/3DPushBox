@@ -25,15 +25,6 @@ void put(Atlas& a, int tex, int x, int y, uint32_t c) {
     a.px[size_t(oy + y) * kAtlasSize + ox + x] = c;
 }
 
-float seg_dist(float px, float py, float ax, float ay, float bx, float by) {
-    float vx = bx - ax, vy = by - ay;
-    float wx = px - ax, wy = py - ay;
-    float t = (vx * wx + vy * wy) / (vx * vx + vy * vy);
-    t = core::clampf(t, 0.0f, 1.0f);
-    float dx = px - (ax + vx * t), dy = py - (ay + vy * t);
-    return std::sqrt(dx * dx + dy * dy);
-}
-
 void bevel(int x, int y, int d, float& k) {
     // d = 到图块边缘的距离；上/左提亮，下/右压暗。
     if (d < 4) k *= 0.55f;
@@ -157,17 +148,6 @@ void build_block(Atlas& a) {
         }
 }
 
-void build_pit(Atlas& a) {
-    for (int y = 0; y < kTile; ++y)
-        for (int x = 0; x < kTile; ++x) {
-            float dx = (x - 63.5f) / 64.0f, dy = (y - 63.5f) / 64.0f;
-            float r2 = dx * dx + dy * dy;
-            float glow = std::exp(-r2 * 3.0f);
-            put(a, TEX_PIT, x, y,
-                core::rgba(int(9 + glow * 70), int(11 + glow * 46), int(20 + glow * 34)));
-        }
-}
-
 void build_goal(Atlas& a) {
     for (int y = 0; y < kTile; ++y)
         for (int x = 0; x < kTile; ++x) {
@@ -178,42 +158,6 @@ void build_goal(Atlas& a) {
             put(a, TEX_GOAL, x, y,
                 core::rgba(int(16 + core * 22 + ring * 210), int(18 + core * 12 + ring * 120),
                            int(28 + core * 26 + ring * 30)));
-        }
-}
-
-void build_button(Atlas& a, int tex, bool cross, bool on) {
-    const uint32_t metal0 = core::rgba(76, 84, 98), metal1 = core::rgba(104, 114, 132);
-    const uint32_t accent = on ? core::rgba(96, 226, 146) : core::rgba(255, 158, 61);
-    const uint32_t accent_dark = on ? core::rgba(48, 150, 96) : core::rgba(190, 104, 30);
-    for (int y = 0; y < kTile; ++y)
-        for (int x = 0; x < kTile; ++x) {
-            int d = std::min(std::min(x, kTile - 1 - x), std::min(y, kTile - 1 - y));
-            float n = noise2(x / 2, y / 2, 41) * 0.12f;
-            float k = 1.0f + n;
-            if (d < 3) k *= 0.55f;
-            else if (d < 8) k *= 0.9f + (8 - d) * 0.025f;
-            if (y > kTile - 9) k *= 0.88f;
-            uint32_t base = core::mix(metal0, metal1, float(y) / kTile +
-                                                           float(x) / kTile * 0.35f);
-            base = core::shade(base, k);
-
-            float cx = x + 0.5f, cy = y + 0.5f;
-            float icon_d = 0.0f;
-            if (cross) {
-                icon_d = std::min(seg_dist(cx, cy, 38, 38, 90, 90),
-                                  seg_dist(cx, cy, 90, 38, 38, 90)) - 9.0f;
-            } else {
-                float dx = cx - 64.0f, dy = cy - 64.0f;
-                icon_d = std::sqrt(dx * dx + dy * dy) - 34.0f;
-            }
-            if (icon_d < -2.0f) base = core::shade(accent_dark, 0.9f);
-            float cov = core::clampf(0.6f - icon_d, 0.0f, 1.0f);
-            if (cov > 0.0f) {
-                uint32_t top = core::shade(accent, 1.0f + 0.06f * (1.0f - float(y) / kTile));
-                base = core::mix(base, top, cov);
-            }
-            if (icon_d > 1.0f && icon_d < 6.0f) base = core::shade(base, 0.9f);
-            put(a, tex, x, y, base);
         }
 }
 
@@ -245,48 +189,8 @@ void build_block_bottom(Atlas& a) {
         }
 }
 
-void build_split(Atlas& a) {
+void build_bridge(Atlas& a) {
     for (int y = 0; y < kTile; ++y)
-        for (int x = 0; x < kTile; ++x) {
-            int d = std::min(std::min(x, kTile - 1 - x), std::min(y, kTile - 1 - y));
-            float n = noise2(x, y, 71) * 0.10f;
-            float base = 30.0f + n * 30.0f;
-            float r = base * 0.8f, g = base * 0.9f, b = base * 1.6f;
-            if (d < 5) { r *= 0.55f; g *= 0.55f; b *= 0.7f; }
-            // 两个小方块图标
-            auto box = [&](int cx, int cy, int half) {
-                return std::max(std::abs(x - cx), std::abs(y - cy)) - half;
-            };
-            int d1 = box(45, 64, 15);
-            int d2 = box(83, 64, 15);
-            if (d1 < 0) { r = 120; g = 226; b = 255; }
-            else if (d1 < 3) { r = 60; g = 140; b = 180; }
-            if (d2 < 0) { r = 170; g = 130; b = 255; }
-            else if (d2 < 3) { r = 100; g = 70; b = 160; }
-            put(a, TEX_SPLIT, x, y, core::rgba(int(r), int(g), int(b)));
-        }
-}
-
-void build_spawn(Atlas& a) {
-    for (int y = 0; y < kTile; ++y)
-        for (int x = 0; x < kTile; ++x) {
-            int d = std::min(std::min(x, kTile - 1 - x), std::min(y, kTile - 1 - y));
-            float n = noise2(x, y, 72) * 0.08f;
-            float base = 24.0f + n * 24.0f;
-            float r = base * 0.8f, g = base, b = base * 1.5f;
-            if (d < 4) { r *= 0.6f; g *= 0.6f; b *= 0.75f; }
-            float dx = float(x) - 63.5f, dy = float(y) - 63.5f;
-            float rad = std::sqrt(dx * dx + dy * dy);
-            float ring = std::exp(-(rad - 28.0f) * (rad - 28.0f) * 0.9f);
-            float core = std::exp(-rad * rad * 0.010f);
-            r += ring * 90 + core * 18;
-            g += ring * 190 + core * 30;
-            b += ring * 220 + core * 40;
-            put(a, TEX_SPAWN, x, y, core::rgba(int(r), int(g), int(b)));
-        }
-}
-
-void build_bridge(Atlas& a) {    for (int y = 0; y < kTile; ++y)
         for (int x = 0; x < kTile; ++x) {
             int d = std::min(std::min(x, kTile - 1 - x), std::min(y, kTile - 1 - y));
             float n = noise2(x / 2, y / 2, 51);
@@ -311,16 +215,9 @@ void Atlas::build() {
     build_wood(*this);
     build_block(*this);
     blur_tile(*this, TEX_BLOCK, 3);
-    build_pit(*this);
-    build_button(*this, TEX_BTN_ROUND, false, false);
-    build_button(*this, TEX_BTN_X, true, false);
-    build_button(*this, TEX_BTN_ROUND_ON, false, true);
-    build_button(*this, TEX_BTN_X_ON, true, true);
     build_bridge(*this);
     build_goal(*this);
     build_rim(*this);
-    build_split(*this);
-    build_spawn(*this);
     build_block_bottom(*this);
     blur_tile(*this, TEX_BLOCK_BOTTOM, 1);
 }

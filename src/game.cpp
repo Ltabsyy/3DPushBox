@@ -157,7 +157,6 @@ void Game::finish_roll() {
         fall_wood = r.broke_wood;
         fall_small = r.fall_small;
         fall_dir = r.fall_dir;
-        ++deaths;
     } else {
         phase = Phase::Idle;
         phase_t = 0.0f;

@@ -25,7 +25,6 @@ public:
     void fill_round_rect(const core::Rect& r, float radius, uint32_t color, float alpha = 1.0f);
     void stroke_round_rect(const core::Rect& r, float radius, float width, uint32_t color,
                            float alpha = 1.0f);
-    void fill_circle(float cx, float cy, float radius, uint32_t color, float alpha = 1.0f);
 
     core::Framebuffer* fb() { return fb_; }
     const core::Camera& camera() const { return *cam_; }

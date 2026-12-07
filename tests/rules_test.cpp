@@ -286,8 +286,7 @@ void test_split() {
     sm.small[0] = {2, 2};
     sm.small[1] = {4, 2};
     sm.active = 0;
-    game::StepResult rm = game::step(lm, sm, game::Dir::PlusX);
-    CHECK(rm.merge);
+    game::step(lm, sm, game::Dir::PlusX);
     CHECK(sm.form == game::Form::Big);
     CHECK((sm.block == (game::Block{3, 2, 2, 1, 1})));
 

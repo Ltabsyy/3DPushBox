@@ -186,7 +186,7 @@ build\3dpushbox_cli.exe --shot-win 1 screenshots\win.png
 build\3dpushbox_cli.exe --shot-roll 1 R screenshots\roll.png
 build\3dpushbox_cli.exe --shot 29 screenshots\bridge.png
 build\3dpushbox_cli.exe --shot-after 8 RRU screenshots\split_form.png
-build\3dpushbox_cli.exe --bench 180
+build\3dpushbox_cli.exe --bench 30  # 33 关各跑 30 帧
 ```
 
 ## 架构

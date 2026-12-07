@@ -177,7 +177,7 @@ int main(int, char**) {
                 cfg.mode = Config::Bench;
                 cfg.frames = std::stoi(argv[++i]);
             } else if (arg == "--help") {
-                std::printf("用法: 3dpushbox [--levels DIR] [--shot N OUT | --shot-menu OUT]\n");
+                std::printf("用法: 3dpushbox [--levels DIR] [--shot N OUT | --shot-menu OUT | --shot-entry N FRAMES OUT | --bench FRAMES]\n");
                 return 0;
             }
         } catch (...) {
