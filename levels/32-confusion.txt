@@ -1,4 +1,4 @@
-name 解谜
+name 迷茫
 hint Bloxorz Stage 32
 grid 14 9
 ############..

@@ -1,4 +1,4 @@
-name 解谜
+name 加减
 hint Bloxorz Stage 16
 grid 13 8
 #.########...

@@ -1,4 +1,4 @@
-name 解谜
+name 墓地
 hint Bloxorz Stage 30
 grid 15 10
 ###.....ww....#

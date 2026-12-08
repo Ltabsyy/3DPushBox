@@ -31,7 +31,6 @@ struct PendingLink {
 struct PendingButton {
     ButtonDef def;
     std::vector<PendingLink> links;
-    bool legacy_sticky = false;
 };
 
 bool parse_switch_action(const std::string& s, ButtonLink::Action& out) {
@@ -288,10 +287,6 @@ bool load_level_file(const std::string& path, Level* out, std::string* error) {
                 return fail("button 类型必须是 round 或 x");
             std::string token;
             while (ss >> token) {
-                if (token == "sticky" || token == "once") {
-                    p.legacy_sticky = true;
-                    continue;
-                }
                 PendingLink link;
                 size_t colon = token.find(':');
                 if (colon != std::string::npos) {
@@ -369,8 +364,7 @@ bool load_level_file(const std::string& path, Level* out, std::string* error) {
                     case BridgeLock::Open: out.action = ButtonLink::LockOpen; break;
                     case BridgeLock::Closed: out.action = ButtonLink::LockClosed; break;
                     default:
-                        out.action = (p.legacy_sticky ? ButtonLink::LockOpen
-                                                      : ButtonLink::Toggle);
+                        out.action = ButtonLink::Toggle;
                         break;
                 }
             }

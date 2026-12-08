@@ -1,4 +1,4 @@
-name 解谜
+name 征
 hint Bloxorz Stage 28
 grid 15 10
 #..##..########
