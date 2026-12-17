@@ -205,5 +205,5 @@ docs/           格式说明
 
 ## 许可
 
-- 本工程代码的最终许可证尚未确定（请勿在未确认前直接再分发）。
-- EGE 25.11 采用 **LGPL 2.1**。当前用 MinGW 静态链接 `libgraphics.a`；对外分发时需要满足 LGPL 的可重链接要求。
+- 本项目代码采用 **MIT License**，全文见 [LICENSE](LICENSE)。
+- EGE 25.11 采用 **LGPL 2.1**，不属于项目 MIT 许可范围。当前用 MinGW 静态链接 `libgraphics.a`；对外分发时需要满足 LGPL 的可重链接要求。
