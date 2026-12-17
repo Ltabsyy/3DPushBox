@@ -14,6 +14,7 @@ enum Key {
     KeySpace,
     KeyEsc,
     KeyR,
+    KeyT,
     KeyEnter,
     KeyCount
 };

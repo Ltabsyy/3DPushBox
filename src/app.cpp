@@ -1,4 +1,5 @@
 #include "app.h"
+#include "solver.h"
 
 #include <algorithm>
 #include <cmath>
@@ -112,21 +113,24 @@ void App::update(float dt, const platform::Input& in) {
     const bool esc = in.key[platform::KeyEsc];
     const bool rkey = in.key[platform::KeyR];
     const bool enter = in.key[platform::KeyEnter];
+    const bool tkey = in.key[platform::KeyT];
     if (esc && !prev_esc_) {
         if (paused_) {
             paused_ = false;
         } else if (game_.phase == game::Phase::Complete) {
+            demo_active_ = false;
             screen_ = Screen::Levels;
             level_page_ = std::max(0, current_) / kPageSize;
             focus_ = std::max(0, current_);
             prev_left_ = prev_right_ = prev_up_ = prev_down_ = prev_enter_ = true;
-            prev_esc_ = prev_r_ = true;
+            prev_esc_ = prev_r_ = prev_t_ = true;
             return;
         } else {
             paused_ = true;
         }
     }
     if (rkey && !prev_r_) {
+        demo_active_ = false;
         action_ = Action{};
         action_.kind = Action::Restart;
     }
@@ -134,18 +138,57 @@ void App::update(float dt, const platform::Input& in) {
         action_ = Action{};
         action_.kind = current_ + 1 < int(levels_.size()) ? Action::Next : Action::Restart;
     }
+    const bool demo_toggle = tkey && !prev_t_ && !paused_;
+    if (demo_toggle) {
+        action_ = Action{};
+        action_.kind = Action::Demo;
+    }
     prev_esc_ = esc;
     prev_r_ = rkey;
     prev_enter_ = enter;
+    prev_t_ = tkey;
 
     if (paused_) return;
 
+    const bool demo_frame = demo_active_;
+    if (demo_active_ && !demo_toggle) {
+        if (demo_delay_ > 0.0f) demo_delay_ = std::max(0.0f, demo_delay_ - dt);
+        if (game_.phase == game::Phase::Idle && game_.split_fx_t <= 0.0f &&
+            demo_delay_ <= 0.0f) {
+            if (demo_index_ < demo_moves_.size()) {
+                const game::Move m = demo_moves_[demo_index_];
+                bool ok = false;
+                if (m.kind == game::Move::Switch) {
+                    const int before_active = game_.sim.active;
+                    game_.switch_piece();
+                    ok = game_.sim.active != before_active;
+                    demo_delay_ = 0.09f;
+                } else {
+                    ok = game_.move(m.dir);
+                }
+                if (ok) {
+                    ++demo_index_;
+                    if (demo_index_ >= demo_moves_.size()) demo_active_ = false;
+                } else if (m.kind == game::Move::Switch) {
+                    // 分身动画尚未结束等情况下 switch_piece 会被拒绝，稍后重试。
+                    demo_delay_ = 0.02f;
+                } else {
+                    demo_active_ = false;
+                }
+            } else {
+                demo_active_ = false;
+            }
+        }
+    }
+
     if (game_.phase != game::Phase::Complete) {
-        if (in.key[platform::KeySpace]) game_.switch_piece();
-        if (in.key[platform::KeyLeft]) game_.move(game::Dir::MinusX);
-        if (in.key[platform::KeyRight]) game_.move(game::Dir::PlusX);
-        if (in.key[platform::KeyUp]) game_.move(game::Dir::PlusY);
-        if (in.key[platform::KeyDown]) game_.move(game::Dir::MinusY);
+        if (!demo_frame) {
+            if (in.key[platform::KeySpace]) game_.switch_piece();
+            if (in.key[platform::KeyLeft]) game_.move(game::Dir::MinusX);
+            if (in.key[platform::KeyRight]) game_.move(game::Dir::PlusX);
+            if (in.key[platform::KeyUp]) game_.move(game::Dir::PlusY);
+            if (in.key[platform::KeyDown]) game_.move(game::Dir::MinusY);
+        }
         game_.update(dt);
     } else {
         game_.update(dt);
@@ -160,7 +203,29 @@ void App::start_level(int index) {
     game_.start_entry();
     screen_ = Screen::Play;
     paused_ = false;
-    prev_esc_ = prev_r_ = prev_enter_ = true;
+    demo_active_ = false;
+    demo_moves_.clear();
+    demo_index_ = 0;
+    demo_delay_ = 0.0f;
+    prev_esc_ = prev_r_ = prev_enter_ = prev_t_ = true;
+}
+
+void App::toggle_demo() {
+    if (demo_active_) {
+        demo_active_ = false;
+        return;
+    }
+    if (current_ < 0) return;
+    game::Solution sol = game::solve_level(levels_[size_t(current_)]);
+    if (!sol.found) return;
+    game_.reset();
+    game_.skip_entry();
+    paused_ = false;
+    demo_moves_ = std::move(sol.moves);
+    demo_index_ = 0;
+    demo_delay_ = 0.12f;
+    demo_active_ = true;
+    prev_esc_ = prev_r_ = prev_enter_ = prev_t_ = true;
 }
 
 void App::apply(const Action& a) {
@@ -169,6 +234,7 @@ void App::apply(const Action& a) {
             start_level(a.level);
             break;
         case Action::Restart:
+            demo_active_ = false;
             if (current_ >= 0) {
                 game_.reset();
                 game_.start_entry();
@@ -176,10 +242,11 @@ void App::apply(const Action& a) {
             }
             break;
         case Action::Levels:
+            demo_active_ = false;
             screen_ = Screen::Levels;
             paused_ = false;
             prev_left_ = prev_right_ = prev_up_ = prev_down_ = prev_enter_ = true;
-            prev_esc_ = prev_r_ = true;
+            prev_esc_ = prev_r_ = prev_t_ = true;
             if (current_ >= 0) {
                 level_page_ = current_ / kPageSize;
                 focus_ = current_;
@@ -198,6 +265,9 @@ void App::apply(const Action& a) {
             break;
         case Action::Resume:
             paused_ = false;
+            break;
+        case Action::Demo:
+            toggle_demo();
             break;
         default:
             break;
@@ -320,16 +390,27 @@ void App::render_play() {
     ui_r_.fill_rect({0, 0, float(w_), 112}, core::rgba(8, 2, 4), 0.65f);
     ui_r_.fill_rect({0, 112, float(w_), 1}, core::rgba(255, 92, 52), 0.12f);
     ui::label(ui_, L"第 " + two_digits(current_ + 1) + L" 关", 30, 8, 28, th.muted, kSemi);
-    ui::label(ui_, ellipsize(names_[size_t(current_)], 44, kSemi, float(w_) - 620), 30, 36,
+    ui::label(ui_, ellipsize(names_[size_t(current_)], 44, kSemi, float(w_) - 670), 30, 36,
               44, th.text, kSemi);
 
     std::wstring moves = L"步数 " + std::to_wstring(game_.moves);
-    ui::label(ui_, moves, float(w_) - 540, 44, 28, th.muted, kNormal);
+    ui::label(ui_, moves, float(w_) - 610, 44, 28, th.muted, kNormal);
+    if (demo_active_) {
+        std::wstring progress = L"自动演示 " + std::to_wstring(demo_index_) + L" / " +
+                                std::to_wstring(demo_moves_.size());
+        ui::label(ui_, progress, float(w_) - 610, 14, 20, th.accent, kSemi);
+    }
 
-    core::Rect restart{float(w_) - 330, 30, 150, 54};
-    core::Rect levels{float(w_) - 170, 30, 130, 54};
+    core::Rect demo{float(w_) - 430, 30, 120, 54};
+    core::Rect restart{float(w_) - 300, 30, 130, 54};
+    core::Rect levels{float(w_) - 160, 30, 120, 54};
     bool interactive = !paused_ && game_.phase != game::Phase::Complete;
     ui::Hit h;
+    ui::button(ui_, demo, demo_active_ ? L"停止 T" : L"演示 T", false, &h);
+    if (!paused_ && h.clicked) {
+        action_ = Action{};
+        action_.kind = Action::Demo;
+    }
     ui::button(ui_, restart, L"重玩 R", false, &h);
     if (interactive && h.clicked) {
         action_ = Action{};
@@ -345,7 +426,7 @@ void App::render_play() {
     ui_r_.fill_rect({0, float(h_ - 70), float(w_), 70}, core::rgba(8, 2, 4), 0.58f);
     ui::label(ui_, ellipsize(hints_[size_t(current_)], 26, kNormal, float(w_) - 800), 30,
               float(h_) - 51, 26, th.muted, kNormal);
-    ui::label(ui_, L"方向键 / WASD 滚动 · 空格 切换分身 · R 重玩 · Esc 暂停", float(w_) - 730,
+    ui::label(ui_, L"方向键 / WASD 滚动 · 空格 切换分身 · R 重玩 · Esc 暂停 · T 演示", float(w_) - 730,
               float(h_) - 48, 22, th.muted, kNormal);
 
     if (game_.phase == game::Phase::Complete) {
@@ -465,6 +546,21 @@ bool App::shot_entry(int index, int frames, const char* path) {
     if (index < 0 || index >= int(levels_.size())) return false;
     start_level(index);
     for (int i = 0; i < frames; ++i) game_.update(1.0f / 120.0f);
+    action_ = Action{};
+    ui_.mx = ui_.my = -100;
+    render();
+    return platform::save_png(path);
+}
+
+bool App::shot_demo(int index, int frames, const char* path) {
+    if (index < 0 || index >= int(levels_.size())) return false;
+    start_level(index);
+    toggle_demo();
+    if (!demo_active_) return false;
+    for (int i = 0; i < frames; ++i) {
+        platform::Input in{};
+        update(1.0f / 120.0f, in);
+    }
     action_ = Action{};
     ui_.mx = ui_.my = -100;
     render();

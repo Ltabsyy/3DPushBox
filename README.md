@@ -13,6 +13,8 @@
 | ![roll](screenshots/roll.png) | ![bridge](screenshots/bridge.png) |
 | **分裂** | **过关** |
 | ![split](screenshots/split_form.png) | ![win](screenshots/win.png) |
+| **自动求解演示** | **暂停与键盘菜单** |
+| ![demo](screenshots/demo.png) | ![pause](screenshots/pause.png) |
 
 ## 当前状态
 
@@ -24,6 +26,7 @@
 - 圆形按钮（任意姿态触发）与 X 按钮（只有竖着触发）
 - 桥面可配置无锁 / 锁死展开 / 锁死收回；按钮支持逐桥动作（lock 是内部逻辑，原版锁死效果由 `open`/`close` 组合产生）
 - 分裂开关：两个小方块分别传送，A 保留“灵魂”，空格切换、相邻合并；两个小方块各自拥有独立翻滚动画，可在其中一个翻滚时切换并立刻滚另一个
+- 自动求解演示：`T` 或游戏顶部“演示 T”按钮播放 BFS 最短解，支持暂停/停止/中途接管
 - 33 个原版关卡全部通过求解器与表现层状态机测试
 - 关卡名称使用中文短标题，副标题统一为 `Bloxorz Stage NN`
 - 机制示例不再单独成关，说明以 `;` 注释保留在对应原版关卡中
@@ -60,7 +63,6 @@
   - 闯关模式从第 1 关开始连续推进
   - 显示累计步数
   - 过关界面显示用时
-- 自动求解动画演示：把 BFS 解序列播放为可见的自动通关过程
 
 ### 复检与文档
 
@@ -120,6 +122,7 @@ build\3dpushbox.exe
 | Enter（选关页） | 进入当前焦点关卡 |
 | ← / →（选关页） | 翻页 |
 | R（游戏中 / 暂停 / 过关） | 重玩当前关 |
+| T（游戏中 / 过关） | 开始或停止自动求解演示；暂停时需先继续 |
 | Esc（游戏中） | 暂停 |
 | Esc（暂停） | 继续游戏 |
 | Esc（过关） | 返回选关 |
@@ -176,6 +179,7 @@ build\3dpushbox_cli.exe --shot-win 1 screenshots\win.png
 build\3dpushbox_cli.exe --shot-roll 1 R screenshots\roll.png
 build\3dpushbox_cli.exe --shot 29 screenshots\bridge.png
 build\3dpushbox_cli.exe --shot-after 8 RRU screenshots\split_form.png
+build\3dpushbox_cli.exe --shot-demo 1 90 screenshots\demo.png
 build\3dpushbox_cli.exe --bench 30  # 33 关各跑 30 帧
 ```
 

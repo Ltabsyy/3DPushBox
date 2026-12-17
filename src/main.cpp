@@ -50,7 +50,7 @@ std::string find_levels_dir() {
 }
 
 struct Config {
-    enum Mode { Run, Shot, Menu, MenuPage, Win, Pause, Roll, After, Entry, Bench } mode = Run;
+    enum Mode { Run, Shot, Menu, MenuPage, Win, Pause, Roll, After, Entry, DemoShot, Bench } mode = Run;
     std::string levels_dir;
     int level = 0;
     int dir = 0;
@@ -83,6 +83,7 @@ int run_app(const Config& cfg, bool gui) {
         case Config::Roll: ok = a.shot_roll(cfg.level, cfg.dir, cfg.out.c_str()); break;
         case Config::After: ok = a.shot_after(cfg.level, cfg.moves, cfg.out.c_str(), cfg.frames); break;
         case Config::Entry: ok = a.shot_entry(cfg.level, cfg.frames, cfg.out.c_str()); break;
+        case Config::DemoShot: ok = a.shot_demo(cfg.level, cfg.frames, cfg.out.c_str()); break;
         case Config::Bench: ok = a.bench(cfg.frames); break;
     }
     if (!ok) {
@@ -172,12 +173,18 @@ int main(int, char**) {
                 cfg.level = std::stoi(argv[++i]) - 1;
                 cfg.frames = std::stoi(argv[++i]);
                 cfg.out = argv[++i];
+            } else if (arg == "--shot-demo") {
+                need(3);
+                cfg.mode = Config::DemoShot;
+                cfg.level = std::stoi(argv[++i]) - 1;
+                cfg.frames = std::stoi(argv[++i]);
+                cfg.out = argv[++i];
             } else if (arg == "--bench") {
                 need(1);
                 cfg.mode = Config::Bench;
                 cfg.frames = std::stoi(argv[++i]);
             } else if (arg == "--help") {
-                std::printf("用法: 3dpushbox [--levels DIR] [--shot N OUT | --shot-menu OUT | --shot-entry N FRAMES OUT | --bench FRAMES]\n");
+                std::printf("用法: 3dpushbox [--levels DIR] [--shot N OUT | --shot-menu OUT | --shot-entry N FRAMES OUT | --shot-demo N FRAMES OUT | --bench FRAMES]\n");
                 return 0;
             }
         } catch (...) {

@@ -87,6 +87,7 @@ void poll(Input& in) {
             case 'S': case 's': in.key[KeyDown] = true; break;
             case 'D': case 'd': in.key[KeyRight] = true; break;
             case 'R': case 'r': in.key[KeyR] = true; break;
+            case 'T': case 't': in.key[KeyT] = true; break;
             default: break;
         }
     }
@@ -107,6 +108,7 @@ void poll(Input& in) {
         held(VK_ESCAPE, KeyEsc);
         held(VK_RETURN, KeyEnter);
         held('R', KeyR);
+        held('T', KeyT);
         held('A', KeyLeft);
         held('D', KeyRight);
         held('W', KeyUp);
