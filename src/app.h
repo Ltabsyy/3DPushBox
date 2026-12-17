@@ -71,7 +71,7 @@ private:
     int level_page_ = 0;
     int focus_ = 0;
     bool prev_left_ = false, prev_right_ = false, prev_up_ = false, prev_down_ = false,
-         prev_enter_ = false;
+         prev_enter_ = false, prev_esc_ = false, prev_r_ = false;
     bool paused_ = false;
     float time_ = 0.0f;
 

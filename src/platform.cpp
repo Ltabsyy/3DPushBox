@@ -104,6 +104,9 @@ void poll(Input& in) {
         held(VK_RIGHT, KeyRight);
         held(VK_UP, KeyUp);
         held(VK_DOWN, KeyDown);
+        held(VK_ESCAPE, KeyEsc);
+        held(VK_RETURN, KeyEnter);
+        held('R', KeyR);
         held('A', KeyLeft);
         held('D', KeyRight);
         held('W', KeyUp);

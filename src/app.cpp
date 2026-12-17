@@ -109,7 +109,10 @@ void App::update(float dt, const platform::Input& in) {
     }
     if (current_ < 0) return;
 
-    if (in.key[platform::KeyEsc]) {
+    const bool esc = in.key[platform::KeyEsc];
+    const bool rkey = in.key[platform::KeyR];
+    const bool enter = in.key[platform::KeyEnter];
+    if (esc && !prev_esc_) {
         if (paused_) {
             paused_ = false;
         } else if (game_.phase == game::Phase::Complete) {
@@ -117,14 +120,23 @@ void App::update(float dt, const platform::Input& in) {
             level_page_ = std::max(0, current_) / kPageSize;
             focus_ = std::max(0, current_);
             prev_left_ = prev_right_ = prev_up_ = prev_down_ = prev_enter_ = true;
+            prev_esc_ = prev_r_ = true;
+            return;
         } else {
             paused_ = true;
         }
     }
-    if (in.key[platform::KeyR] && !paused_ && game_.phase != game::Phase::Complete) {
-        game_.reset();
-        game_.start_entry();
+    if (rkey && !prev_r_) {
+        action_ = Action{};
+        action_.kind = Action::Restart;
     }
+    if (enter && !prev_enter_ && !paused_ && game_.phase == game::Phase::Complete) {
+        action_ = Action{};
+        action_.kind = current_ + 1 < int(levels_.size()) ? Action::Next : Action::Restart;
+    }
+    prev_esc_ = esc;
+    prev_r_ = rkey;
+    prev_enter_ = enter;
 
     if (paused_) return;
 
@@ -148,6 +160,7 @@ void App::start_level(int index) {
     game_.start_entry();
     screen_ = Screen::Play;
     paused_ = false;
+    prev_esc_ = prev_r_ = prev_enter_ = true;
 }
 
 void App::apply(const Action& a) {
@@ -166,6 +179,7 @@ void App::apply(const Action& a) {
             screen_ = Screen::Levels;
             paused_ = false;
             prev_left_ = prev_right_ = prev_up_ = prev_down_ = prev_enter_ = true;
+            prev_esc_ = prev_r_ = true;
             if (current_ >= 0) {
                 level_page_ = current_ / kPageSize;
                 focus_ = current_;
@@ -312,8 +326,8 @@ void App::render_play() {
     std::wstring moves = L"步数 " + std::to_wstring(game_.moves);
     ui::label(ui_, moves, float(w_) - 540, 44, 28, th.muted, kNormal);
 
-    core::Rect restart{float(w_) - 330, 30, 140, 54};
-    core::Rect levels{float(w_) - 180, 30, 140, 54};
+    core::Rect restart{float(w_) - 330, 30, 150, 54};
+    core::Rect levels{float(w_) - 170, 30, 130, 54};
     bool interactive = !paused_ && game_.phase != game::Phase::Complete;
     ui::Hit h;
     ui::button(ui_, restart, L"重玩 R", false, &h);
@@ -321,7 +335,7 @@ void App::render_play() {
         action_ = Action{};
         action_.kind = Action::Restart;
     }
-    ui::button(ui_, levels, L"选关 Esc", false, &h);
+    ui::button(ui_, levels, L"选关", false, &h);
     if (interactive && h.clicked) {
         action_ = Action{};
         action_.kind = Action::Levels;
@@ -347,17 +361,17 @@ void App::render_play() {
         core::Rect b2{card.x + 266, card.y + 260, 140, 58};
         core::Rect b3{card.x + 422, card.y + 260, 140, 58};
         bool next_exists = current_ + 1 < int(levels_.size());
-        ui::button(ui_, b1, next_exists ? L"下一关" : L"再玩一次", true, &h);
+        ui::button(ui_, b1, next_exists ? L"下一关 Enter" : L"再玩一次 Enter", true, &h);
         if (h.clicked) {
             action_ = Action{};
             action_.kind = next_exists ? Action::Next : Action::Restart;
         }
-        ui::button(ui_, b2, L"重玩", false, &h);
+        ui::button(ui_, b2, L"重玩 R", false, &h);
         if (h.clicked) {
             action_ = Action{};
             action_.kind = Action::Restart;
         }
-        ui::button(ui_, b3, L"选关", false, &h);
+        ui::button(ui_, b3, L"选关 Esc", false, &h);
         if (h.clicked) {
             action_ = Action{};
             action_.kind = Action::Levels;
@@ -370,12 +384,12 @@ void App::render_play() {
         core::Rect b1{card.x + 115, card.y + 96, 250, 54};
         core::Rect b2{card.x + 115, card.y + 166, 250, 54};
         core::Rect b3{card.x + 115, card.y + 236, 250, 54};
-        ui::button(ui_, b1, L"继续", true, &h);
+        ui::button(ui_, b1, L"继续 Esc", true, &h);
         if (h.clicked) {
             action_ = Action{};
             action_.kind = Action::Resume;
         }
-        ui::button(ui_, b2, L"重玩", false, &h);
+        ui::button(ui_, b2, L"重玩 R", false, &h);
         if (h.clicked) {
             action_ = Action{};
             action_.kind = Action::Restart;
