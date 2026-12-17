@@ -34,23 +34,37 @@ void Game::reset() {
     roll_axis = {};
     roll_pivot = {};
     roll_block = sim.block;
-    rolling_small = false;
-    roll_small = 0;
+    clear_small_rolls();
+}
+
+void Game::clear_small_rolls() {
+    for (SmallRoll& sr : small_rolls) sr = SmallRoll{};
 }
 
 bool Game::move(Dir d) {
-    if (!level || entry || split_fx_t > 0.0f || phase != Phase::Idle) return false;
-    roll_dir = d;
+    if (!level || entry || split_fx_t > 0.0f) return false;
     if (sim.form == game::Form::Split) {
-        int i = sim.active;
-        roll_block = {sim.small[i].x, sim.small[i].y, 1, 1, 1};
-        rolling_small = true;
-        roll_small = i;
-    } else {
-        roll_block = sim.block;
-        rolling_small = false;
-        roll_small = 0;
+        if (phase == Phase::Falling || phase == Phase::Winning || phase == Phase::Complete)
+            return false;
+        const int i = sim.active;
+        SmallRoll& sr = small_rolls[i];
+        if (sr.active) return false;
+        sr.active = true;
+        sr.t = 0.0f;
+        sr.dur = roll_dur;
+        sr.dir = d;
+        sr.from = {sim.small[i].x, sim.small[i].y, 1, 1, 1};
+        RollGeom g = roll_geometry(sr.from, d);
+        sr.pivot = g.pivot;
+        sr.axis = g.dir;
+        phase = Phase::Rolling;
+        phase_t = 0.0f;
+        ++moves;
+        return true;
     }
+    if (phase != Phase::Idle) return false;
+    roll_dir = d;
+    roll_block = sim.block;
     RollGeom g = roll_geometry(roll_block, d);
     roll_pivot = g.pivot;
     roll_axis = g.dir;
@@ -62,8 +76,9 @@ bool Game::move(Dir d) {
 
 void Game::switch_piece() {
     if (!level) return;
-    if (phase != Phase::Idle || entry || split_fx_t > 0.0f) return;
+    if (entry || split_fx_t > 0.0f) return;
     if (sim.form != game::Form::Split) return;
+    if (phase == Phase::Falling || phase == Phase::Winning || phase == Phase::Complete) return;
     sim.active ^= 1;
     soul_frame_t = 0.55f;
 }
@@ -74,6 +89,7 @@ void Game::start_entry() {
     entry_t = 0.0f;
     split_fx_t = 0.0f;
     soul_frame_t = 0.0f;
+    clear_small_rolls();
     phase = Phase::Idle;
     phase_t = 0.0f;
     bridge_anim.assign(level->bridges.size(), 0.0f);
@@ -123,6 +139,26 @@ void Game::finish_roll() {
         soul_frame_t = 0.0f;
     }
 
+    flash_step_buttons(r);
+
+    if (r.kind == StepKind::Win) {
+        phase = Phase::Winning;
+        phase_t = 0.0f;
+    } else if (r.kind == StepKind::Fall) {
+        phase = Phase::Falling;
+        phase_t = 0.0f;
+        fall_z = 0.0f;
+        fall_vel = 0.0f;
+        fall_wood = r.broke_wood;
+        fall_small = r.fall_small;
+        fall_dir = r.fall_dir;
+    } else {
+        phase = Phase::Idle;
+        phase_t = 0.0f;
+    }
+}
+
+void Game::flash_step_buttons(const StepResult& r) {
     // 按钮触发的红绿反馈：展开绿、收回/锁死红，闪烁位置在对应桥面/虚空。
     for (int bi : r.buttons) {
         if (bi < 0 || bi >= int(level->buttons.size())) continue;
@@ -145,22 +181,45 @@ void Game::finish_roll() {
                 green ? core::rgba(92, 255, 164) : core::rgba(255, 62, 52);
         }
     }
+}
 
-    if (r.kind == StepKind::Win) {
-        phase = Phase::Winning;
-        phase_t = 0.0f;
-    } else if (r.kind == StepKind::Fall) {
+void Game::finish_small_roll(int index) {
+    if (!level || index < 0 || index >= 2) return;
+    const SmallRoll done = small_rolls[index];
+    small_rolls[index].active = false;
+    const int desired_active = sim.active;
+    sim.active = index;
+    StepResult r = step(*level, sim, done.dir);
+    flash_step_buttons(r);
+
+    if (r.kind == StepKind::Fall) {
+        clear_small_rolls();
         phase = Phase::Falling;
         phase_t = 0.0f;
         fall_z = 0.0f;
         fall_vel = 0.0f;
-        fall_wood = r.broke_wood;
+        fall_wood = false;
         fall_small = r.fall_small;
         fall_dir = r.fall_dir;
-    } else {
+        return;
+    }
+    if (r.kind == StepKind::Win) {
+        clear_small_rolls();
+        phase = Phase::Winning;
+        phase_t = 0.0f;
+        return;
+    }
+    if (sim.form == Form::Big) {
+        // 两个小方块合并成大方块；尚未完成的另一段翻滚动画作废。
+        clear_small_rolls();
         phase = Phase::Idle;
         phase_t = 0.0f;
+        return;
     }
+    sim.active = desired_active;
+    const bool any_rolling = small_rolls[0].active || small_rolls[1].active;
+    phase = any_rolling ? Phase::Rolling : Phase::Idle;
+    phase_t = 0.0f;
 }
 
 void Game::update(float dt) {
@@ -213,10 +272,29 @@ void Game::update(float dt) {
 
     switch (phase) {
         case Phase::Rolling:
-            phase_t += dt;
-            if (phase_t >= roll_dur) {
-                phase_t = roll_dur;
-                finish_roll();
+            if (sim.form == Form::Split) {
+                for (int i = 0; i < 2; ++i) {
+                    if (!small_rolls[i].active) continue;
+                    small_rolls[i].t += dt;
+                    if (small_rolls[i].t >= small_rolls[i].dur) {
+                        small_rolls[i].t = small_rolls[i].dur;
+                        finish_small_roll(i);
+                        if (phase != Phase::Rolling || sim.form != Form::Split) break;
+                    }
+                }
+                if (phase == Phase::Rolling) {
+                    bool any = small_rolls[0].active || small_rolls[1].active;
+                    if (!any) {
+                        phase = Phase::Idle;
+                        phase_t = 0.0f;
+                    }
+                }
+            } else {
+                phase_t += dt;
+                if (phase_t >= roll_dur) {
+                    phase_t = roll_dur;
+                    finish_roll();
+                }
             }
             break;
         case Phase::Falling:

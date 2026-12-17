@@ -567,6 +567,32 @@ void test_split_bridge_retract() {
     CHECK(!st.alive);
 }
 
+void test_split_concurrent_rolls() {
+    game::Level lv = flat(11, 7);
+    game::Game g;
+    g.set_level(&lv);
+    g.sim.form = game::Form::Split;
+    g.sim.active = 0;
+    g.sim.small[0] = {2, 2};
+    g.sim.small[1] = {5, 4};
+    CHECK(g.phase == game::Phase::Idle);
+    CHECK(g.move(game::Dir::PlusX));
+    CHECK(g.phase == game::Phase::Rolling);
+    CHECK(g.small_rolls[0].active);
+    CHECK(!g.move(game::Dir::PlusX));  // 同一个方块仍在翻滚
+    g.switch_piece();
+    CHECK(g.sim.active == 1);
+    CHECK(g.move(game::Dir::PlusY));   // 另一个方块可以立刻开滚
+    CHECK(g.small_rolls[1].active);
+    for (int i = 0; i < 120 && g.phase == game::Phase::Rolling; ++i)
+        g.update(1.0f / 120.0f);
+    CHECK(g.phase == game::Phase::Idle);
+    CHECK(!g.small_rolls[0].active && !g.small_rolls[1].active);
+    CHECK((g.sim.small[0] == game::Small{3, 2}));
+    CHECK((g.sim.small[1] == game::Small{5, 5}));
+    CHECK(g.sim.active == 1);
+}
+
 void test_entry_gate() {
     game::Level lv = flat(9, 5);
     game::Game g;
@@ -644,6 +670,7 @@ int main(int argc, char** argv) {
     test_goal();
     test_bridge_support();
     test_split();
+    test_split_concurrent_rolls();
     test_fall_button_trigger();
     test_button_retract_under_block();
     test_fall_side_direction();

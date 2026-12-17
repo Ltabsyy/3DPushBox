@@ -9,6 +9,15 @@ namespace game {
 
 enum class Phase { Idle, Rolling, Falling, Winning, Complete };
 
+struct SmallRoll {
+    bool active = false;
+    float t = 0.0f;
+    float dur = 0.26f;
+    Dir dir = Dir::PlusX;
+    core::Vec3 pivot, axis;
+    Block from{};
+};
+
 struct Game {
     const Level* level = nullptr;
     SimState sim;
@@ -20,9 +29,8 @@ struct Game {
     Dir roll_dir = Dir::PlusX;
     core::Vec3 roll_pivot;
     core::Vec3 roll_axis;
-    Block roll_block;          // 本次翻滚前的实体（大方块或某个小方块）
-    bool rolling_small = false;
-    int roll_small = 0;
+    Block roll_block;          // 本次翻滚前的大方块
+    SmallRoll small_rolls[2];  // 两个小方块各自独立翻滚，允许重叠进行
 
     float fall_z = 0.0f;
     float fall_vel = 0.0f;
@@ -61,9 +69,8 @@ struct Game {
     void set_level(const Level* lv);
     void reset();
 
-    bool move(Dir d);          // 仅在 Idle 接受
-    bool can_move() const { return phase == Phase::Idle; }
-    void switch_piece();       // 分身时切换操控的小方块
+    bool move(Dir d);          // 同一小方块自身翻滚时拒绝；另一个可并行
+    void switch_piece();       // 分身时切换操控的小方块，可在翻滚中切换
     void update(float dt);
 
     float roll_angle() const;
@@ -71,6 +78,9 @@ struct Game {
     bool button_visual(int index) const;
 private:
     void finish_roll();
+    void finish_small_roll(int index);
+    void flash_step_buttons(const StepResult& r);
+    void clear_small_rolls();
 };
 
 }  // namespace game

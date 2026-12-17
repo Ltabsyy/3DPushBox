@@ -46,8 +46,31 @@ float fbm(float x, float y, int octaves) {
     return sum / std::max(norm, 1e-5f);
 }
 
-float death_tile_z(const game::Game& g, int x, int y) {
-    if (g.phase != game::Phase::Falling) return 0.0f;
+game::Game small_roll_view(const game::Game& g, const game::SmallRoll& sr) {
+    game::Game view = g;
+    view.phase = game::Phase::Rolling;
+    view.phase_t = core::clampf(sr.t, 0.0f, sr.dur);
+    view.roll_dur = sr.dur;
+    view.roll_pivot = sr.pivot;
+    view.roll_axis = sr.axis;
+    view.roll_block = sr.from;
+    return view;
+}
+
+core::Vec3 small_roll_center(const game::SmallRoll& sr) {
+    const core::Vec3 center{sr.from.x + 0.5f, sr.from.y + 0.5f, 0.5f};
+    const float a = core::smoothstep(core::clampf(sr.t / std::max(1e-4f, sr.dur), 0.0f, 1.0f)) *
+                    core::kPi * 0.5f;
+    const float ca = std::cos(a), sa = std::sin(a);
+    core::Vec3 rel = center - sr.pivot;
+    const float along = core::dot(rel, sr.axis);
+    core::Vec3 perp = rel - sr.axis * along;
+    perp.z = 0.0f;
+    return sr.pivot + sr.axis * (along * ca + rel.z * sa) + perp +
+           core::Vec3{0, 0, -along * sa + rel.z * ca};
+}
+
+float death_tile_z(const game::Game& g, int x, int y) {    if (g.phase != game::Phase::Falling) return 0.0f;
     float delay = 0.12f * hash01(x * 17 + 3, y * 23 + 7);
     float p = core::clampf((g.phase_t - g.shatter_start() - delay) / 0.80f, 0.0f, 1.0f);
     float speed = 2.0f + 1.6f * hash01(x * 7 + 1, y * 11 + 9);
@@ -643,17 +666,23 @@ void SceneRenderer::draw_box(const game::Level& lv, const game::Game& g) {
             }
             return;
         }
-        // 高空视角下小方块太小，用一圈橙色地环标出当前操控的那个
+        // 两个小方块可以同时翻滚，各自拥有独立的动画状态。
         for (int i = 0; i < 2; ++i) {
-            game::Block b{g.sim.small[i].x, g.sim.small[i].y, 1, 1, 1};
-            bool moving = g.phase == game::Phase::Rolling && g.rolling_small &&
-                          g.roll_small == i;
-            draw_block(g, b, moving, 0.0f, 1.0f);
+            const game::SmallRoll& sr = g.small_rolls[i];
+            if (sr.active) {
+                game::Game view = small_roll_view(g, sr);
+                draw_block(view, sr.from, true, 0.0f, 1.0f);
+            } else {
+                game::Block b{g.sim.small[i].x, g.sim.small[i].y, 1, 1, 1};
+                draw_block(g, b, false, 0.0f, 1.0f);
+            }
         }
         if (g.soul_frame_t > 0.0f) {
             const core::Camera& cam = r_.camera();
             const game::Small& s = g.sim.small[g.sim.active];
             core::Vec3 c{s.x + 0.5f, s.y + 0.5f, 0.55f};
+            if (g.small_rolls[g.sim.active].active)
+                c = small_roll_center(g.small_rolls[g.sim.active]);
             auto P = [&](float u, float v) {
                 return c + cam.right * u + cam.up * v;
             };
@@ -797,12 +826,16 @@ void SceneRenderer::draw_shadow(const game::Level& lv, const game::Game& g) {
     if (g.sim.form == game::Form::Split) {
         for (int i = 0; i < 2; ++i) {
             game::Block b{g.sim.small[i].x, g.sim.small[i].y, 1, 1, 1};
-            bool moving = g.phase == game::Phase::Rolling && g.rolling_small &&
-                          g.roll_small == i;
             float alpha = (i == g.sim.active) ? 0.78f : 0.62f;
             if (g.phase == game::Phase::Falling && i == g.sim.active)
                 alpha *= core::clampf(1.0f + g.fall_z * 0.45f, 0.15f, 1.0f);
-            shadow_block(g, b, moving, alpha);
+            const game::SmallRoll& sr = g.small_rolls[i];
+            if (sr.active) {
+                game::Game view = small_roll_view(g, sr);
+                shadow_block(view, sr.from, true, alpha);
+            } else {
+                shadow_block(g, b, false, alpha);
+            }
         }
         return;
     }
